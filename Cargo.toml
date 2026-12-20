@@ -1,0 +1,46 @@
+[package]
+name = "rsre"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "RSRE / Li-rp — a zero-dependency, self-developed cross-platform screen recording engine"
+license = "MIT OR Apache-2.0"
+repository = "https://example.invalid/rsre"
+readme = "README.md"
+keywords = ["screen-recording", "video", "h264", "mp4", "matroska"]
+categories = ["multimedia::video", "multimedia::encoding"]
+
+[lib]
+name = "rsre"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "rsre"
+path = "src/bin/rsre.rs"
+
+[[bin]]
+name = "rsre-bench"
+path = "src/bin/rsre_bench.rs"
+
+[[bin]]
+name = "rsre-gui"
+path = "src/bin/rsre_gui.rs"
+
+[features]
+default = ["x11", "h264", "mp4", "mkv", "ffi"]
+x11 = []
+h264 = []
+mp4 = []
+mkv = []
+ffi = []
+
+[profile.release]
+opt-level = 3
+debug = 1
+strip = false
+lto = false
+codegen-units = 4
+panic = "unwind"
+
+[profile.bench]
+opt-level = 3

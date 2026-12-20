@@ -1,0 +1,1 @@
+{"test":"kill9","runs":100,"playable":100,"failed":0,"playable_but_empty":0,"out_dir":"/tmp/rsre_kill9_5719"}

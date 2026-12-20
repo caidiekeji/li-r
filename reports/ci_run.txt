@@ -1,0 +1,150 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/debug/build/rsre/e1353b472a63241a/out/rsre-e1353b472a63241a)
+
+running 52 tests
+test audio::pcm::tests::channel_conversion_preserves_length ... ok
+test audio::pcm::tests::mixer_clips_and_applies_gains ... ok
+test audio::pcm::tests::resampler_preserves_rate_and_frequency ... ok
+test audio::synthetic::tests::synthetic_audio_pts_follow_sample_count ... ok
+test audio::tests::pcm_packet_is_little_endian_and_timed ... ok
+test audio::tests::sample_counting_clock_advances_exactly ... ok
+test capture::synthetic::tests::fault_injection_reports_device_lost ... ok
+test capture::synthetic::tests::synthetic_is_deterministic_and_follows_injected_clock ... ok
+test capture::tests::software_dirty_rects_finds_only_changed_region ... ok
+test config::tests::default_config_is_valid_and_compatible ... ok
+test config::tests::incompatible_audio_container_is_explicit ... ok
+test config::tests::invalid_ranges_are_rejected ... ok
+test config::tests::json_escapes_control_characters ... ok
+test convert::tests::bgra_nv12_bgra_roundtrip_is_close ... ok
+test convert::tests::negative_stride_bottom_up_bgra_is_supported ... ok
+test convert::tests::p010_tone_mapping_accepts_limited_range_and_sdr ... ok
+test convert::tests::rotation_moves_pixels_clockwise ... ok
+test encode::bitstream::tests::avcc_prefixes_lengths_big_endian ... ok
+test encode::bitstream::tests::emulation_prevention_is_inserted_after_two_zero_bytes ... ok
+test encode::bitstream::tests::exp_golomb_known_codes ... ok
+test encode::h264::tests::changed_frame_is_not_skipped ... ok
+test encode::h264::tests::keyframe_then_pskip_is_small ... ok
+test encode::h264::tests::parameter_sets_are_built ... ok
+test encode::tests::factory_rejects_unimplemented_codecs ... ok
+test frame::tests::bgra_supports_negative_stride_but_yuv_does_not ... ok
+test frame::tests::dirty_rects_union_is_bounding_box ... ok
+test frame::tests::frame_validation_rejects_bad_payload ... ok
+test frame::tests::rect_intersection_and_clamping ... ok
+test mux::mkv::tests::ebml_header_contains_matroska_doctype ... ok
+test mux::mkv::tests::ebml_size_encodes_known_lengths ... ok
+test mux::mkv::tests::uint_payload_is_minimal_big_endian ... ok
+test mux::mp4::tests::ftyp_has_expected_magic ... ok
+test mux::mp4::tests::moov_contains_avcc_and_tables ... ok
+test mux::tests::interleaver_sorts_without_deadlock ... ok
+test mux::tests::memory_sink_supports_overwrite_seek ... ok
+test normalizer::tests::assigns_monotonic_seq_and_converts_to_nv12 ... ok
+test normalizer::tests::bottom_up_negative_stride_is_normalized_to_top_down ... ok
+test normalizer::tests::dirty_rects_are_rotated_and_clamped ... ok
+test normalizer::tests::geometry_change_marks_full_frame_dirty ... ok
+test router::tests::backpressure_drops_newest_without_blocking ... ok
+test router::tests::close_wakes_waiting_consumer ... ok
+test router::tests::coalesce_dirty_merges_evicted_frames_into_next ... ok
+test router::tests::drop_oldest_keeps_latest_and_is_bounded ... ok
+test router::tests::stale_frames_are_discarded_at_push_and_pop ... ok
+test router::tests::sustained_overload_signal_fires_once_per_burst ... ok
+test telemetry::tests::event_bus_isolates_panicking_subscriber ... ok
+test telemetry::tests::metrics_percentiles_and_drop_rate ... ok
+test telemetry::tests::resources_are_released_on_drop ... ok
+test time::tests::synthetic_pause_excludes_elapsed_time ... ok
+test time::tests::system_clock_is_monotonic ... ok
+test time::tests::time_conversions_round_and_saturate ... ok
+test audio::pcm::tests::aec_reduces_delayed_echo_energy ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src/bin/rsre.rs (target/debug/build/rsre/e86f0ca116652a6a/out/rsre-e86f0ca116652a6a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/rsre_bench.rs (target/debug/build/rsre/58c33ad0b41c5de0/out/rsre_bench-58c33ad0b41c5de0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/engine_recording.rs (target/debug/build/rsre/49ffb91f9ed58523/out/engine_recording-49ffb91f9ed58523)
+
+running 9 tests
+test diagnostics_bundle_redacts_sensitive_fields ... ok
+test capture_fault_finalizes_and_reports_error ... ok
+test hundred_pause_resume_cycles_and_restarts_keep_resources_bounded ... ok
+test muxer_disk_full_is_reported_and_finish_stays_safe ... ok
+test segmented_recording_rotates_on_keyframes_and_each_segment_plays ... ok
+test pause_excludes_time_from_media_timeline ... ok
+test synthetic_mkv_with_separate_audio_tracks_is_playable ... ok
+test synthetic_mp4_recording_is_playable_and_stops_quickly ... ok
+test two_engines_record_independently_and_resources_are_released ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.64s
+
+     Running tests/ffi.rs (target/debug/build/rsre/380dbde6e09d20b2/out/ffi-380dbde6e09d20b2)
+
+running 3 tests
+test config_init_and_argument_validation_are_safe ... ok
+test ffi_rejects_struct_size_mismatch_and_unsupported_container ... ok
+test ffi_records_synthetic_mp4_and_exports_diagnostics ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+     Running tests/h264_ffmpeg.rs (target/debug/build/rsre/e63614938c3b7b84/out/h264_ffmpeg-e63614938c3b7b84)
+
+running 1 test
+test encoded_stream_decodes_cleanly_with_ffmpeg ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.78s
+
+     Running tests/mux_ffmpeg.rs (target/debug/build/rsre/ffff6c72369ad288/out/mux_ffmpeg-ffff6c72369ad288)
+
+running 3 tests
+test mkv_with_pcm_audio_and_multiple_tracks_is_playable ... ok
+test mp4_faststart_is_playable_and_moov_precedes_mdat ... ok
+test mp4_fragmented_is_playable_and_seekable ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.60s
+
+     Running tests/properties.rs (target/debug/build/rsre/937c27dceb81e442/out/properties-937c27dceb81e442)
+
+running 5 tests
+test config_validation_and_json_escaping_hold_for_random_values ... ok
+test converter_roundtrip_is_bounded_and_invalid_sizes_are_rejected ... ok
+test resampler_random_rate_pairs_keep_length_and_bounded_samples ... ok
+test router_under_random_push_pop_never_exceeds_capacity_or_reorders ... ok
+test normalizer_random_geometry_rotation_stride_invariants ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/robustness.rs (target/debug/build/rsre/f6a8daa1ffd575a5/out/robustness-f6a8daa1ffd575a5)
+
+running 4 tests
+test encoder_rejects_invalid_config_and_bad_frames_without_panicking ... ok
+test muxer_configuration_and_packet_errors_are_explicit ... ok
+test audio_unavailable_and_validator_fail_fast ... ok
+test normalizer_rejects_malformed_frames_without_panicking ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/x11_capture.rs (target/debug/build/rsre/530a9cf2571046be/out/x11_capture-530a9cf2571046be)
+
+running 2 tests
+test x11_enumerates_and_captures_primary_display ... ok
+test x11_region_and_window_capture_match_geometry ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+   Doc-tests rsre
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling rsre v0.1.0 (/home/user/Doubao/chats/38461181841396226/li-rp)
+    Finished `release` profile [optimized + debuginfo] target(s) in 8.08s
+CI_OK

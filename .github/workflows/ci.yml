@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Install runtime test tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+      - name: Run CI
+        run: bash scripts/ci.sh
+      - name: Upload Linux binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsre-linux-x86_64
+          path: |
+            target/release/rsre
+            target/release/rsre-bench
+            target/release/librsre.so
+            target/release/librsre.a
+            include/rsre.h
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release --all-targets
+      - name: Run library tests
+        run: cargo test --lib --release
+      - name: Smoke-test CLI with synthetic and native capture
+        shell: pwsh
+        run: |
+          .\target\release\rsre.exe capabilities
+          .\target\release\rsre.exe displays
+          .\target\release\rsre.exe record --source synthetic:320x180 --fps 10 --duration 1 --output smoke.mp4
+          if (-not (Test-Path smoke.mp4)) { throw "smoke.mp4 was not created" }
+          if ((Get-Item smoke.mp4).Length -le 0) { throw "smoke.mp4 is empty" }
+          .\target\release\rsre.exe record --source primary --fps 10 --duration 1 --output smoke_screen.mp4
+          if (-not (Test-Path smoke_screen.mp4)) { throw "smoke_screen.mp4 was not created" }
+          if ((Get-Item smoke_screen.mp4).Length -le 0) { throw "smoke_screen.mp4 is empty" }
+          $guiVersion = & .\target\release\rsre-gui.exe --version
+          if ($LASTEXITCODE -ne 0) { throw "rsre-gui --version failed" }
+          $guiSmoke = & .\target\release\rsre-gui.exe --smoke
+          if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke failed" }
+          if (($guiSmoke -join "`n") -notmatch "GUI_SMOKE_OK") { throw "rsre-gui smoke marker missing: $guiSmoke" }
+          $guiRec = & .\target\release\rsre-gui.exe --smoke-record
+          if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-record failed" }
+          if (($guiRec -join "`n") -notmatch "GUI_RECORD_SMOKE_OK") { throw "rsre-gui record smoke marker missing: $guiRec" }
+      - name: Package Windows portable app
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/rsre.exe dist/
+          Copy-Item target/release/rsre-gui.exe dist/
+          Copy-Item target/release/rsre-bench.exe dist/
+          Copy-Item target/release/rsre.dll dist/
+          Copy-Item target/release/rsre.lib dist/
+          Copy-Item include/rsre.h dist/
+          Copy-Item scripts/windows/start-recorder.bat dist/
+          Copy-Item scripts/windows/record-screen.bat dist/
+          Copy-Item scripts/windows/WINDOWS-README.txt dist/
+          Compress-Archive -Path dist\* -DestinationPath rsre-windows-portable.zip -Force
+      - name: Upload Windows portable app
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsre-windows-x86_64
+          path: dist/*
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release --all-targets
+      - name: Run library tests
+        run: cargo test --lib --release
+      - name: Smoke-test CLI with synthetic capture
+        run: |
+          ./target/release/rsre capabilities
+          ./target/release/rsre record --source synthetic:320x180 --fps 10 --duration 1 --output smoke.mp4
+          test -s smoke.mp4
+      - name: Upload macOS binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: rsre-macos
+          path: |
+            target/release/rsre
+            target/release/rsre-bench
+            target/release/librsre.dylib
+            target/release/librsre.a
+            include/rsre.h

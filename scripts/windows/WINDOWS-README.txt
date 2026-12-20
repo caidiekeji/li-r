@@ -1,0 +1,56 @@
+RSRE / Li-r for Windows (portable)
+==================================
+
+Quick start
+-----------
+1. Extract the whole zip to a writable folder.
+2. Double-click start-recorder.bat to open the graphical recorder.
+3. Choose source (primary display / region / window), FPS, optional duration and audio.
+4. Click "Start Recording"; use Pause/Resume and Stop at any time.
+5. The output file path is editable; "Browse..." opens the Windows save dialog.
+
+Graphical recorder features
+---------------------------
+- Native Win32 window built from our own Rust code (no third-party crate, no WebView).
+- Source: primary display, primary-display region (X/Y/W/H), or a visible top-level window.
+- FPS 1..=120, optional auto-stop duration, MP4 or MKV container.
+- Audio: none, system sound (WASAPI loopback), microphone (WASAPI capture), or both.
+- Selecting audio switches the container to MKV (PCM S16LE audio tracks).
+- Start / Pause / Resume / Stop; live elapsed time, FPS, frame and byte counters.
+- Save dialog and "Open folder" button.
+
+Legacy batch recorder (CLI wrapper)
+-----------------------------------
+record-screen.bat prompts for seconds and FPS and calls:
+  rsre.exe record --source primary --fps 20 --duration 10 --output rsre-recording.mp4
+
+Command line
+------------
+rsre.exe capabilities
+rsre.exe displays
+rsre.exe windows
+rsre.exe record --source primary --fps 20 --duration 10 --output demo.mp4
+rsre.exe record --source region:0,0,640,360 --fps 20 --duration 5 --output region.mp4
+rsre.exe record --source window:<id> --fps 20 --duration 5 --output window.mp4
+rsre.exe record --source primary --fps 20 --duration 10 --audio system --output system.mkv
+rsre.exe record --source primary --fps 20 --duration 10 --audio microphone --output mic.mkv
+rsre-gui.exe --help
+rsre-gui.exe --version
+
+What works now
+--------------
+- Native Windows primary-display capture through GDI BitBlt (BGRA8).
+- Region and top-level window-rectangle capture on the primary display.
+- Built-in H.264 Baseline encoder and MP4/MKV muxers with no third-party runtime DLLs.
+- WASAPI shared-mode system loopback and default microphone capture (PCM S16LE in MKV).
+- Synthetic source and synthetic PCM audio for testing.
+
+Known limitations
+-----------------
+- Only the primary display is supported (multi-monitor is not implemented).
+- Audio uses the Windows default render/capture endpoints; selecting a specific device is not implemented.
+- Audio tracks are PCM S16LE and require MKV; MP4 audio (AAC) is not implemented.
+- DXGI Desktop Duplication / Windows Graphics Capture are not implemented; GDI is used.
+- No hardware cursor is composited into captured frames.
+- The GUI does not provide an on-screen region selection overlay; enter region coordinates manually.
+- The binaries are not code-signed, so Windows SmartScreen may ask for confirmation.
