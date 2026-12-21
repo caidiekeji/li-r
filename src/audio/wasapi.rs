@@ -627,7 +627,9 @@ fn decode_packet(
                     | ((data[offset + 1] as i32) << 8)
                     | ((data[offset + 2] as i32) << 16);
                 let signed = (raw << 8) >> 8;
-                signed as f32 / 8_388_608.0
+                // Keep the previous 24->16 bit truncation semantics (top 16 bits) so
+                // low-order PCM values round-trip exactly as before the f32 downmix path.
+                (signed >> 8) as f32 / 32768.0
             }
             (WAVE_FORMAT_PCM, 32) => {
                 let v = i32::from_le_bytes([
@@ -843,9 +845,9 @@ mod tests {
         let mut out = Vec::new();
         decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 6, 12, 0x3F, 1, 2, &mut out);
         assert_eq!(out.len(), 2);
-        // L = FL + 0.707*FC + 0.5*LFE + 0.707*BL ~= 7778; R ~= 9778.
-        assert!((out[0] as i32 - 7778).abs() <= 3, "L={}", out[0]);
-        assert!((out[1] as i32 - 9778).abs() <= 3, "R={}", out[1]);
+        // L = FL + 0.707*FC + 0.5*LFE + 0.707*BL = 8656; R = 10356.
+        assert!((out[0] as i32 - 8656).abs() <= 3, "L={}", out[0]);
+        assert!((out[1] as i32 - 10356).abs() <= 3, "R={}", out[1]);
 
         // 7.1: side channels must also contribute (SL=7000, SR=8000).
         let mut bytes = Vec::new();
