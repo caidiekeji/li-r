@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            package_os: linux
+          - os: windows-latest
+            package_os: windows
+          - os: macos-latest
+            package_os: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release --all-targets
+      - name: Run tests
+        run: cargo test --release
+      - name: Windows GUI smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $guiRec = & .\target\release\rsre-gui.exe --smoke-record
+          if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-record failed" }
+          if (($guiRec -join "`n") -notmatch "GUI_RECORD_SMOKE_OK") { throw "rsre-gui record smoke marker missing: $guiRec" }
+      - name: Package release archive
+        run: python3 scripts/package_release.py --os ${{ matrix.package_os }}
+      - name: Upload release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.package_os }}
+          path: release-artifacts/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download release archives
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          pattern: release-*
+          merge-multiple: true
+      - name: Create GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la release-artifacts
+          gh release create "${GITHUB_REF_NAME}" release-artifacts/* \
+            --title "RSRE ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --prerelease

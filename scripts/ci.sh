@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local CI entry point: format check (optional), build, tests, CLI/FFI smoke tests, release build.
+# Local CI entry point: fmt, clippy, rustdoc, feature matrix, tests, CLI/FFI smoke, release build.
 # On Linux, X11 tests need an X server; if DISPLAY is unset and Xvfb exists, one is started.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,8 +17,12 @@ if [[ -z "${DISPLAY:-}" ]] && command -v Xvfb >/dev/null 2>&1; then
   sleep 0.5
 fi
 if command -v cargo-fmt >/dev/null 2>&1 || cargo fmt --version >/dev/null 2>&1; then
-  cargo fmt --check
+  cargo fmt --all -- --check
 fi
+if cargo clippy --version >/dev/null 2>&1; then
+  cargo clippy --all-targets --all-features -- -D warnings
+fi
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
 cargo build --all-targets
 cargo test
 # Feature trimming smoke checks: ever feature must build standalone; disabled

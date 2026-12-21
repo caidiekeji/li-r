@@ -5,6 +5,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     runs-on: ubuntu-22.04
@@ -12,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt
+          components: rustfmt, clippy
       - name: Install runtime test tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
       - name: Run CI
@@ -33,10 +40,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy (strict)
+        run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Build release
         run: cargo build --release --all-targets
-      - name: Run library tests
-        run: cargo test --lib --release
+      - name: Run tests
+        run: cargo test --release
       - name: Smoke-test CLI with synthetic and native capture
         shell: pwsh
         run: |
@@ -81,10 +92,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Clippy (strict)
+        run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Build release
         run: cargo build --release --all-targets
-      - name: Run library tests
-        run: cargo test --lib --release
+      - name: Run tests
+        run: cargo test --release
       - name: Smoke-test CLI with synthetic capture
         run: |
           ./target/release/rsre capabilities
@@ -100,3 +115,11 @@ jobs:
             target/release/librsre.dylib
             target/release/librsre.a
             include/rsre.h
+
+  msrv:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.80.0
+      - name: Check MSRV 1.80
+        run: cargo check --all-targets --all-features
