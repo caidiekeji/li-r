@@ -24,6 +24,7 @@ pub mod router;
 pub mod screenshot;
 pub mod telemetry;
 pub mod time;
+mod unicode_font;
 
 pub use annotate::{render_annotations, Annotation, AnnotationEditor, Color};
 pub use audio::{AudioCapture, AudioChunk, EncodedAudioPacket};

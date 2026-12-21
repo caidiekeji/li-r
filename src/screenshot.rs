@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::annotate::{render_annotations, Annotation};
+use crate::annotate::render_annotations_with_font;
+use crate::annotate::Annotation;
 use crate::capture::create_capture;
 #[cfg(windows)]
 use crate::config::CaptureSource;
@@ -16,10 +17,12 @@ use crate::normalizer::{FrameNormalizer, NormalizeConfig};
 use crate::time::{MediaDuration, MediaTime, SystemClock};
 
 /// Screenshot policy shared by CLI and FFI callers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScreenshotOptions {
     pub timeout: MediaDuration,
     pub jpeg_quality: u8,
+    /// Optional Unicode font path for annotation text (None = system CJK font discovery).
+    pub font_path: Option<String>,
 }
 
 impl Default for ScreenshotOptions {
@@ -27,6 +30,7 @@ impl Default for ScreenshotOptions {
         Self {
             timeout: MediaDuration::from_secs(5),
             jpeg_quality: 90,
+            font_path: None,
         }
     }
 }
@@ -174,7 +178,7 @@ pub fn save_annotated_screenshot(
     let image = if annotations.is_empty() {
         shot.image
     } else {
-        render_annotations(&shot.image, annotations)?
+        render_annotations_with_font(&shot.image, annotations, options.font_path.as_deref())?
     };
     let width = image.width();
     let height = image.height();

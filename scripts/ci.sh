@@ -73,4 +73,9 @@ test -s "$ROOT/target/ci_cli_shot.bmp"
   --op "rect:8,8,80,40,#FF3B30,4,false" --op "text:16,60,2,#FFFFFF,RSRE annotate" \
   -o "$ROOT/target/ci_cli_annot.png" >/dev/null
 test -s "$ROOT/target/ci_cli_annot.png"
+if [[ -f /usr/share/fonts/truetype/wqy/wqy-zenhei.ttc || -f /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc ]]; then
+  "$ROOT/target/release/rsre" annotate --source synthetic:160x90 --cursor hidden \
+    --op "text:12,45,2,#FFFFFF,中文标注" -o "$ROOT/target/ci_cli_annot_zh.png" >/dev/null
+  test -s "$ROOT/target/ci_cli_annot_zh.png"
+fi
 echo "CI_OK"

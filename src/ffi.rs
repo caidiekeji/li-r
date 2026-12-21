@@ -807,6 +807,7 @@ fn screenshot_common(
         let options = ScreenshotOptions {
             timeout,
             jpeg_quality: quality as u8,
+            font_path: None,
         };
         match save_annotated_screenshot(&engine_cfg, &path, &options, annotations) {
             Ok(summary) => {

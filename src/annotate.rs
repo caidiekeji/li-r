@@ -6,6 +6,7 @@
 
 use crate::error::{ErrorCode, ErrorKind, Result, RsreError};
 use crate::image::RgbImage;
+use crate::unicode_font::FontRenderer;
 
 /// 8-bit sRGB color used by annotation primitives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -344,9 +345,9 @@ impl Annotation {
                 if !(1..=16).contains(scale) {
                     return bad("text scale must be 1..=16");
                 }
-                if let Some(ch) = text.chars().find(|c| !is_supported_char(*c)) {
+                if let Some(ch) = text.chars().find(|c| c.is_control()) {
                     return bad(&format!(
-                        "unsupported character U+{:04X} in text (built-in vector font covers printable ASCII)",
+                        "control character U+{:04X} is not allowed in text",
                         ch as u32
                     ));
                 }
@@ -433,13 +434,33 @@ fn parse_bool(value: &str, spec: &str) -> Result<bool> {
 }
 
 /// Apply an ordered list of annotations to a copy of `base`.
+/// ASCII text uses the built-in vector font; non-ASCII text auto-discovers a system CJK font.
 pub fn render_annotations(base: &RgbImage, ops: &[Annotation]) -> Result<RgbImage> {
+    render_annotations_with_font(base, ops, None)
+}
+
+/// Apply annotations, optionally forcing a specific Unicode font file (FreeType builds).
+pub fn render_annotations_with_font(
+    base: &RgbImage,
+    ops: &[Annotation],
+    font_path: Option<&str>,
+) -> Result<RgbImage> {
     for op in ops {
         op.validate()?;
     }
+    let needs_font = font_path.is_some()
+        || ops.iter().any(|op| match op {
+            Annotation::Text { text, .. } => !text.is_ascii(),
+            _ => false,
+        });
+    let mut font = if needs_font {
+        Some(FontRenderer::load(font_path)?)
+    } else {
+        None
+    };
     let mut image = base.clone();
     for op in ops {
-        apply(&mut image, op);
+        apply(&mut image, op, &mut font)?;
     }
     Ok(image)
 }
@@ -559,14 +580,16 @@ struct Canvas<'a> {
     width: i32,
     height: i32,
     data: &'a mut [u8],
+    font: Option<&'a mut FontRenderer>,
 }
 
 impl<'a> Canvas<'a> {
-    fn new(image: &'a mut RgbImage) -> Self {
+    fn new(image: &'a mut RgbImage, font: Option<&'a mut FontRenderer>) -> Self {
         Self {
             width: image.width() as i32,
             height: image.height() as i32,
             data: image.data_mut(),
+            font,
         }
     }
 
@@ -772,10 +795,25 @@ impl<'a> Canvas<'a> {
         (mask_w as u32, mask_h as u32, mask)
     }
 
-    fn draw_text(&mut self, x: i32, y: i32, text: &str, color: Color, scale: u32) {
+    fn draw_text(&mut self, x: i32, y: i32, text: &str, color: Color, scale: u32) -> Result<()> {
+        if let Some(font) = self.font.as_deref_mut() {
+            let mask = font.render_text(text, 7 * scale)?;
+            if mask.width == 0 || mask.height == 0 {
+                return Ok(());
+            }
+            for my in 0..mask.height as i32 {
+                for mx in 0..mask.width as i32 {
+                    let a = mask.data[my as usize * mask.width as usize + mx as usize];
+                    if a > 0 {
+                        self.blend(x + mask.offset_x + mx, y + mask.offset_y + my, color, a);
+                    }
+                }
+            }
+            return Ok(());
+        }
         let (mw, mh, mask) = self.text_mask(text, scale);
         if mw == 0 || mh == 0 {
-            return;
+            return Ok(());
         }
         for my in 0..mh as i32 {
             for mx in 0..mw as i32 {
@@ -785,6 +823,7 @@ impl<'a> Canvas<'a> {
                 }
             }
         }
+        Ok(())
     }
 
     fn draw_number(&mut self, cx: i32, cy: i32, radius: u32, color: Color, label: &str) {
@@ -812,7 +851,22 @@ impl<'a> Canvas<'a> {
         } else {
             Color::rgb(255, 255, 255)
         };
-        self.draw_text(tx, ty, label, ink, scale);
+        self.draw_text_builtin(tx, ty, label, ink, scale);
+    }
+
+    fn draw_text_builtin(&mut self, x: i32, y: i32, text: &str, color: Color, scale: u32) {
+        let (mw, mh, mask) = self.text_mask(text, scale);
+        if mw == 0 || mh == 0 {
+            return;
+        }
+        for my in 0..mh as i32 {
+            for mx in 0..mw as i32 {
+                let a = mask[my as usize * mw as usize + mx as usize];
+                if a > 0 {
+                    self.blend(x + mx, y + my, color, a);
+                }
+            }
+        }
     }
 
     fn mosaic(&mut self, x: i32, y: i32, w: u32, h: u32, block: u32) {
@@ -861,8 +915,8 @@ impl<'a> Canvas<'a> {
     }
 }
 
-fn apply(image: &mut RgbImage, op: &Annotation) {
-    let mut canvas = Canvas::new(image);
+fn apply(image: &mut RgbImage, op: &Annotation, font: &mut Option<FontRenderer>) -> Result<()> {
+    let mut canvas = Canvas::new(image, font.as_mut());
     match op {
         Annotation::Rect {
             x,
@@ -945,7 +999,7 @@ fn apply(image: &mut RgbImage, op: &Annotation) {
             let dy = by - ay;
             let len = (dx * dx + dy * dy).sqrt();
             if len < 0.5 {
-                return;
+                return Ok(());
             }
             let ux = dx / len;
             let uy = dy / len;
@@ -984,7 +1038,9 @@ fn apply(image: &mut RgbImage, op: &Annotation) {
             text,
             color,
             scale,
-        } => canvas.draw_text(*x, *y, text, *color, *scale),
+        } => {
+            canvas.draw_text(*x, *y, text, *color, *scale)?;
+        }
         Annotation::Number {
             x,
             y,
@@ -1015,6 +1071,7 @@ fn apply(image: &mut RgbImage, op: &Annotation) {
             color,
         } => canvas.fill_rect(*x, *y, *width, *height, *color, 255),
     }
+    Ok(())
 }
 
 fn rasterize_mask_segment(mask: &mut [u8], w: usize, h: usize, seg: Segment, radius: f32) {
@@ -1525,7 +1582,7 @@ mod tests {
             Annotation::Text { text, .. } => assert_eq!(text, "Hello, world!"),
             _ => panic!("expected text"),
         }
-        assert!(Annotation::parse("text:5,6,2,#112233,你好").is_err());
+        assert!(Annotation::parse("text:5,6,2,#112233,你好").is_ok());
         assert!(Annotation::parse("mosaic:0,0,0,10,4").is_err());
         assert!(Annotation::parse("bogus:1,2").is_err());
     }
@@ -1681,5 +1738,33 @@ mod tests {
         assert!(editor.redo_last());
         assert_eq!(editor.render(&base).unwrap().pixel(3, 3), Some([0, 0, 0]));
         assert!(editor.render(&white(16, 16)).is_err());
+    }
+    #[test]
+    fn unicode_text_uses_system_font_and_rejects_missing_font_path() {
+        let base = white(320, 96);
+        let op = Annotation::parse("text:12,12,4,#FF0000,中文标注 测试 2026").unwrap();
+        match render_annotations(&base, std::slice::from_ref(&op)) {
+            Ok(out) => {
+                let red = out
+                    .data()
+                    .chunks_exact(3)
+                    .filter(|p| p[0] > 180 && p[1] < 100 && p[2] < 100)
+                    .count();
+                assert!(
+                    red > 200,
+                    "expected rendered Chinese glyph pixels, got {red}"
+                );
+            }
+            Err(err) => {
+                assert_eq!(err.code(), ErrorCode::InvalidConfig);
+                assert!(err.to_string().to_lowercase().contains("font"), "{err}");
+            }
+        }
+        let err =
+            render_annotations_with_font(&base, &[op], Some("/definitely/missing/rsre-font.ttf"))
+                .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::InvalidConfig);
+        let bad = Annotation::parse("text:1,1,2,#FFFFFF,bad\u{0001}char").unwrap_err();
+        assert_eq!(bad.code(), ErrorCode::InvalidConfig);
     }
 }

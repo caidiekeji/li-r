@@ -200,6 +200,7 @@ struct FormatInfo {
     sample_rate: u32,
     block_align: usize,
     bits: u16,
+    channel_mask: u32,
 }
 
 pub struct WasapiCapture {
@@ -393,6 +394,7 @@ impl WasapiCapture {
                 sample_rate: f.sample_rate,
                 block_align: f.block_align,
                 bits: f.bits,
+                channel_mask: f.channel_mask,
             },
             None => return Ok(()),
         };
@@ -439,6 +441,7 @@ impl WasapiCapture {
                             format.bits,
                             format.channels,
                             format.block_align,
+                            format.channel_mask,
                             frame_count,
                             self.out_channels,
                             &mut self.pending,
@@ -465,6 +468,7 @@ fn parse_mix_format(ptr: *const WaveFormatEx) -> Result<FormatInfo> {
         base.block_align as usize,
         base.bits_per_sample,
     );
+    let mut channel_mask = default_channel_mask(channels);
     if tag == WAVE_FORMAT_EXTENSIBLE {
         if base.cb_size < 22 || std::mem::size_of::<WaveFormatExtensible>() != 40 {
             return Err(RsreError::audio(
@@ -474,6 +478,9 @@ fn parse_mix_format(ptr: *const WaveFormatEx) -> Result<FormatInfo> {
         }
         // SAFETY: EXTENSIBLE guarantees the trailing WAVEFORMATEXTENSIBLE fields.
         let ext = unsafe { &*(ptr as *const WaveFormatExtensible) };
+        if ext.channel_mask != 0 && ext.channel_mask.count_ones() as usize == channels {
+            channel_mask = ext.channel_mask;
+        }
         tag = if ext.sub_format == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT {
             WAVE_FORMAT_IEEE_FLOAT
         } else if ext.sub_format == KSDATAFORMAT_SUBTYPE_PCM {
@@ -510,10 +517,72 @@ fn parse_mix_format(ptr: *const WaveFormatEx) -> Result<FormatInfo> {
         sample_rate,
         block_align,
         bits,
+        channel_mask,
     })
 }
 
+/// Speaker mask used when the mix format is not WAVEFORMATEXTENSIBLE or leaves it unset.
+fn default_channel_mask(channels: usize) -> u32 {
+    match channels {
+        1 => 0x4,   // FC
+        2 => 0x3,   // FL FR
+        3 => 0xB,   // FL FR LFE
+        4 => 0x33,  // FL FR BL BR
+        5 => 0x37,  // FL FR FC BL BR
+        6 => 0x3F,  // FL FR FC LFE BL BR (5.1)
+        7 => 0x13F, // 6.1
+        8 => 0x63F, // FL FR FC LFE BL BR SL SR (7.1)
+        _ => 0,
+    }
+}
+
+/// Per-channel downmix weights for a stereo or mono output.
+fn downmix_weights(channel_mask: u32, in_channels: usize) -> Vec<(f32, f32)> {
+    if in_channels <= 2 {
+        return match in_channels {
+            1 => vec![(1.0, 0.0)],
+            _ => vec![(1.0, 0.0), (0.0, 1.0)],
+        };
+    }
+    let mut weights = Vec::with_capacity(in_channels);
+    let mut seen = 0usize;
+    for bit in 0..32u32 {
+        if channel_mask & (1u32 << bit) == 0 {
+            continue;
+        }
+        seen += 1;
+        let (l, r) = match bit {
+            0 => (1.0, 0.0),        // FL
+            1 => (0.0, 1.0),        // FR
+            2 => (0.707, 0.707),    // FC
+            3 => (0.5, 0.5),        // LFE
+            4 | 9 => (0.707, 0.0),  // BL / SL
+            5 | 10 => (0.0, 0.707), // BR / SR
+            6 => (0.5, 0.0),        // FLC
+            7 => (0.0, 0.5),        // FRC
+            8 => (0.5, 0.5),        // BC
+            _ => (0.0, 0.0),
+        };
+        weights.push((l, r));
+    }
+    if seen != in_channels {
+        // Unknown mask layout: pair channels alternating left/right with 1/sqrt(2) gain.
+        weights = (0..in_channels)
+            .map(|i| {
+                if i % 2 == 0 {
+                    (0.707, 0.0)
+                } else {
+                    (0.0, 0.707)
+                }
+            })
+            .collect();
+    }
+    weights
+}
+
 /// Decode one WASAPI packet into interleaved S16LE at `out_channels` (1 or 2).
+/// Multi-channel endpoints (5.1/7.1) are downmixed using ITU-style FL/FR/FC/LFE/surround
+/// weights driven by the WAVEFORMATEXTENSIBLE channel mask instead of dropping channels.
 #[allow(clippy::too_many_arguments)]
 fn decode_packet(
     data: &[u8],
@@ -521,6 +590,7 @@ fn decode_packet(
     bits: u16,
     in_channels: usize,
     block_align: usize,
+    channel_mask: u32,
     frames: usize,
     out_channels: usize,
     out: &mut Vec<i16>,
@@ -534,7 +604,7 @@ fn decode_packet(
     {
         return;
     }
-    let read_sample = |offset: usize| -> i16 {
+    let read_sample = |offset: usize| -> f32 {
         match (tag, bits) {
             (WAVE_FORMAT_IEEE_FLOAT, 32) => {
                 let v = f32::from_le_bytes([
@@ -543,15 +613,21 @@ fn decode_packet(
                     data[offset + 2],
                     data[offset + 3],
                 ]);
-                ((v.clamp(-1.0, 1.0) * 32767.0).round() as i16).clamp(i16::MIN, i16::MAX)
+                if v.is_finite() {
+                    v.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
             }
-            (WAVE_FORMAT_PCM, 16) => i16::from_le_bytes([data[offset], data[offset + 1]]),
+            (WAVE_FORMAT_PCM, 16) => {
+                i16::from_le_bytes([data[offset], data[offset + 1]]) as f32 / 32768.0
+            }
             (WAVE_FORMAT_PCM, 24) => {
                 let raw = (data[offset] as i32)
                     | ((data[offset + 1] as i32) << 8)
                     | ((data[offset + 2] as i32) << 16);
                 let signed = (raw << 8) >> 8;
-                (signed >> 8) as i16
+                signed as f32 / 8_388_608.0
             }
             (WAVE_FORMAT_PCM, 32) => {
                 let v = i32::from_le_bytes([
@@ -560,28 +636,37 @@ fn decode_packet(
                     data[offset + 2],
                     data[offset + 3],
                 ]);
-                (v >> 16) as i16
+                v as f32 / 2_147_483_648.0
             }
-            (WAVE_FORMAT_PCM, 8) => ((data[offset] as i16) - 128) << 8,
-            _ => 0,
+            (WAVE_FORMAT_PCM, 8) => ((data[offset] as f32) - 128.0) / 128.0,
+            _ => 0.0,
         }
     };
+    let to_i16 = |v: f32| -> i16 {
+        (v * 32767.0)
+            .round()
+            .clamp(i16::MIN as f32, i16::MAX as f32) as i16
+    };
+    let weights = downmix_weights(channel_mask, in_channels);
     out.reserve(frames * out_channels);
     for frame in 0..frames {
         let base = frame * block_align;
-        let left = read_sample(base);
-        let right = if in_channels >= 2 {
-            read_sample(base + bytes_per_sample)
-        } else {
-            left
-        };
+        let mut left = 0.0f32;
+        let mut right = 0.0f32;
+        for (ch, &(wl, wr)) in weights.iter().enumerate() {
+            let s = read_sample(base + ch * bytes_per_sample);
+            left += s * wl;
+            right += s * wr;
+        }
         if out_channels == 2 {
-            out.push(left);
-            out.push(right);
+            let l = to_i16(left);
+            let r = if in_channels == 1 { l } else { to_i16(right) };
+            out.push(l);
+            out.push(r);
         } else if in_channels == 1 {
-            out.push(left);
+            out.push(to_i16(left));
         } else {
-            out.push(((left as i32 + right as i32) / 2) as i16);
+            out.push(to_i16((left + right) * 0.5));
         }
     }
 }
@@ -692,7 +777,17 @@ mod tests {
             bytes.extend_from_slice(&r.to_le_bytes());
         }
         let mut out = Vec::new();
-        decode_packet(&bytes, WAVE_FORMAT_IEEE_FLOAT, 32, 2, 8, 2, 2, &mut out);
+        decode_packet(
+            &bytes,
+            WAVE_FORMAT_IEEE_FLOAT,
+            32,
+            2,
+            8,
+            0x3,
+            2,
+            2,
+            &mut out,
+        );
         assert_eq!(out, vec![0, 32767, -32767, 16384]);
     }
 
@@ -702,7 +797,7 @@ mod tests {
         bytes.extend_from_slice(&123i16.to_le_bytes());
         bytes.extend_from_slice(&(-456i16).to_le_bytes());
         let mut out = Vec::new();
-        decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 1, 2, 2, 2, &mut out);
+        decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 1, 2, 0x4, 2, 2, &mut out);
         assert_eq!(out, vec![123, 123, -456, -456]);
     }
 
@@ -710,8 +805,21 @@ mod tests {
     fn decodes_signed_24bit_pcm() {
         let bytes = [0xFFu8, 0xFF, 0xFF, 0x00, 0x10, 0x00];
         let mut out = Vec::new();
-        decode_packet(&bytes, WAVE_FORMAT_PCM, 24, 1, 3, 2, 1, &mut out);
+        decode_packet(&bytes, WAVE_FORMAT_PCM, 24, 1, 3, 0x4, 2, 1, &mut out);
         assert_eq!(out, vec![-1, 16]);
+        let mut mono_to_stereo = Vec::new();
+        decode_packet(
+            &bytes,
+            WAVE_FORMAT_PCM,
+            24,
+            1,
+            3,
+            0x4,
+            2,
+            2,
+            &mut mono_to_stereo,
+        );
+        assert_eq!(mono_to_stereo, vec![-1, -1, 16, 16]);
     }
 
     #[test]
@@ -721,7 +829,32 @@ mod tests {
             bytes.extend_from_slice(&v.to_le_bytes());
         }
         let mut out = Vec::new();
-        decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 2, 4, 2, 1, &mut out);
+        decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 2, 4, 0x3, 2, 1, &mut out);
         assert_eq!(out, vec![200, 0]);
+    }
+
+    #[test]
+    fn downmixes_5_1_and_7_1_with_channel_mask() {
+        // 5.1: FL=1000, FR=2000, FC=3000, LFE=4000, BL=5000, BR=6000.
+        let mut bytes = Vec::new();
+        for v in [1000i16, 2000, 3000, 4000, 5000, 6000] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut out = Vec::new();
+        decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 6, 12, 0x3F, 1, 2, &mut out);
+        assert_eq!(out.len(), 2);
+        // L = FL + 0.707*FC + 0.5*LFE + 0.707*BL ~= 7778; R ~= 9778.
+        assert!((out[0] as i32 - 7778).abs() <= 3, "L={}", out[0]);
+        assert!((out[1] as i32 - 9778).abs() <= 3, "R={}", out[1]);
+
+        // 7.1: side channels must also contribute (SL=7000, SR=8000).
+        let mut bytes = Vec::new();
+        for v in [1000i16, 2000, 0, 0, 0, 0, 7000, 8000] {
+            bytes.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut out = Vec::new();
+        decode_packet(&bytes, WAVE_FORMAT_PCM, 16, 8, 16, 0x63F, 1, 2, &mut out);
+        assert!((out[0] as i32 - (1000 + (7000.0f32 * 0.707) as i32)).abs() <= 4);
+        assert!((out[1] as i32 - (2000 + (8000.0f32 * 0.707) as i32)).abs() <= 4);
     }
 }

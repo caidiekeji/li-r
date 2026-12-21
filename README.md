@@ -4,11 +4,11 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](Cargo.toml)
 
-> **项目状态：v0.3.0 开发预览版（pre-1.0）**。核心引擎、截屏与自研图片编码器、自研截图标注引擎、CLI、C ABI 与 Windows GUI 可构建运行并通过三平台 CI；但本仓库尚未通过 PRD 的全部发布门禁（性能、真实硬件采集、长稳、交互式标注 GUI/滚动截图/OCR、独立安全评审等），详见下方“诚实声明”与 [docs/PRD-compliance.md](docs/PRD-compliance.md)。
+> **项目状态：v0.4.0 开发预览版（pre-1.0）**。核心引擎、截屏与自研图片编码器、自研截图标注引擎、CLI、C ABI 与 Windows GUI 可构建运行并通过三平台 CI；但本仓库尚未通过 PRD 的全部发布门禁（性能、真实硬件采集、长稳、交互式标注 GUI/滚动截图/OCR、独立安全评审等），详见下方“诚实声明”与 [docs/PRD-compliance.md](docs/PRD-compliance.md)。
 
-`rsre` 是代号 **Li-rp** 的录屏引擎参考实现：**核心库零第三方 crate 依赖**，采集（Linux X11 协议、Windows GDI/WASAPI）、帧归一化、有界背压路由、H.264 Baseline 编码器、PNG/JPEG/BMP 图片编码器（DEFLATE/CRC/Adler/Baseline JPEG）、自研截图标注引擎（矢量字体与像素光栅化）、PCM/重采样/混音/NLMS AEC、MP4/MKV 封装、多线程引擎、Windows 原生 Win32 GUI（录制 + 截屏）、CLI、C ABI 与 Python ctypes 绑定全部在本仓库内自行实现。
+`rsre` 是代号 **Li-rp** 的录屏引擎参考实现：**核心库零第三方 crate 依赖**，采集（Linux X11 协议、Windows GDI/WASAPI）、帧归一化、有界背压路由、H.264 Baseline 编码器、PNG/JPEG/BMP 图片编码器（DEFLATE/CRC/Adler/Baseline JPEG）、自研截图标注引擎（内置 ASCII 矢量字体 + 系统 CJK 字体回退）、PCM/重采样/混音/NLMS AEC、MP4/MKV 封装、多线程引擎、Windows 原生 Win32 GUI（录制 + 截屏）、CLI、C ABI 与 Python ctypes 绑定全部在本仓库内自行实现。
 
-> **诚实声明（请先读）**：本仓库是 PRD 的**部分实现**，不是“完整满足 PRD”。已实现并实测的能力见下表；未实现/未验证的能力（Windows DXGI/WGC/多屏/WASAPI 指定设备/真实音频硬件实录、macOS/Wayland 捕获、硬件编码、HEVC/AV1、AAC/Opus、WebM、HDR 实采、热插拔恢复、8 小时长稳等）在 [docs/PRD-compliance.md](docs/PRD-compliance.md) 中逐条如实标注。`openh264` / `rav1e` / `ffmpeg` / `libpng` / `libjpeg` 等第三方编解码与图像库**未使用**：H.264 编码、PNG/JPEG/BMP 编码、MP4/MKV 封装、H.264 解码验证逻辑均由本仓库自行实现（FFmpeg 4.4.2 仅在测试与脚本中充当外部解码/探测 oracle，不在引擎运行链路内）。
+> **诚实声明（请先读）**：本仓库是 PRD 的**部分实现**，不是“完整满足 PRD”。已实现并实测的能力见下表；未实现/未验证的能力（Windows DXGI/WGC/指定音频设备/真实音频硬件实录、macOS/Wayland 捕获、硬件编码、HEVC/AV1、AAC/Opus、WebM、HDR 实采、热插拔恢复、8 小时长稳等）在 [docs/PRD-compliance.md](docs/PRD-compliance.md) 中逐条如实标注。`openh264` / `rav1e` / `ffmpeg` / `libpng` / `libjpeg` 等第三方编解码与图像库**未使用**：H.264 编码、PNG/JPEG/BMP 编码、MP4/MKV 封装、H.264 解码验证逻辑均由本仓库自行实现（FFmpeg 4.4.2 仅在测试与脚本中充当外部解码/探测 oracle，不在引擎运行链路内）。
 
 ## 快速开始
 
@@ -22,11 +22,11 @@ cargo test                         # X11 测试需要可用的 DISPLAY；无显�
 
 ### 跨平台构建与 GitHub Actions
 
-`.github/workflows/ci.yml` 在 `ubuntu-22.04`、`windows-latest`、`macos-15` 上执行 release 构建、测试与产物上传；三平台均启用严格 Clippy，Linux 运行完整 `scripts/ci.sh`（含 fmt、Clippy、Rustdoc `-D warnings`、Xvfb、FFmpeg oracle 与特性裁剪矩阵），Windows 额外运行合成源录制、原生 GDI 主屏捕获、`rsre-gui.exe --smoke` 窗口构造冒烟、`rsre-gui.exe --smoke-record` 隐藏 GUI 真实录制冒烟与 `rsre-gui.exe --smoke-screenshot` 截屏冒烟，并把 `rsre-gui.exe`、`rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h`、`start-recorder.bat`、`record-screen.bat`、`WINDOWS-README.txt` 打包为 `rsre-windows-x86_64` artifact，macOS 运行合成源录制与 PNG/JPEG 截屏/标注冒烟；Linux 额外覆盖截图与标注 CLI/C/Python 冒烟。另一项 MSRV 1.80 检查任务；标签 `v*` 触发 `.github/workflows/release.yml` 生成三平台预编译发布包。
+`.github/workflows/ci.yml` 在 `ubuntu-22.04`、`windows-latest`、`macos-15` 上执行 release 构建、测试与产物上传；三平台均启用严格 Clippy，Linux 运行完整 `scripts/ci.sh`（含 fmt、Clippy、Rustdoc `-D warnings`、Xvfb、FFmpeg oracle 与特性裁剪矩阵），Windows 额外运行合成源录制、原生 GDI 多显示器/主屏捕获、中文标注（GDI 字体）冒烟、`rsre-gui.exe --smoke` 窗口构造冒烟、`rsre-gui.exe --smoke-record` 隐藏 GUI 真实录制冒烟与 `rsre-gui.exe --smoke-screenshot` 截屏冒烟，并把 `rsre-gui.exe`、`rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h`、`start-recorder.bat`、`record-screen.bat`、`WINDOWS-README.txt` 打包为 `rsre-windows-x86_64` artifact，macOS 运行合成源录制与 PNG/JPEG 截屏/标注冒烟；Linux 额外覆盖截图与标注 CLI/C/Python 冒烟。另一项 MSRV 1.80 检查任务；标签 `v*` 触发 `.github/workflows/release.yml` 生成三平台预编译发布包。
 
 当前平台边界（如实说明）：
 - **Linux**：原生 X11 显示器/窗口/区域采集可用；ALSA 麦克风与系统音频状态见下。
-- **Windows**：原生 GDI 主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（`rsre-gui.exe`，录制 + 截屏保存对话框）+ WASAPI 共享模式系统回环/默认麦克风采集（纯 Win32/COM FFI，无第三方 crate）。GitHub Actions `windows-latest` 已通过真实主屏 GDI 录制/截屏、GUI 窗口构造、隐藏 GUI 录制与截屏冒烟；**DXGI Desktop Duplication / WGC、多显示器、硬件光标、WASAPI 指定设备选择、AAC/MP4 音频未实现**；WASAPI 实际声卡采集未在无音频设备的 CI runner 上实测。
+- **Windows**：原生 GDI 多显示器枚举与采集（`display:<id>`、虚拟桌面区域、主屏优先排序）、`PrintWindow(PW_RENDERFULLCONTENT)` 优先的窗口采集（失败回退 `PrintWindow(0)` / `BitBlt`，对被遮挡窗口不再保证遮挡内容隔离）、`CursorMode::Visible` 软件光标合成（`GetCursorInfo`/`GetIconInfo`/`DrawIconEx`）、显示器拓扑变化检测返回 `DeviceLost` + 原生 Win32 GUI（`rsre-gui.exe`，录制 + 截屏保存对话框）+ WASAPI 共享模式系统回环/默认麦克风采集与多声道按 `WAVEFORMATEXTENSIBLE` 掩码下混到立体声/单声道（纯 Win32/COM FFI，无第三方 crate）+ GDI 中文字体渲染。GitHub Actions `windows-latest` 已通过真实主屏 GDI 录制/截屏、GUI 窗口构造、隐藏 GUI 录制与截屏、中文标注冒烟；**DXGI Desktop Duplication / WGC、窗口尺寸变化时重建编码器（当前仍停止并返回 `DeviceLost`）、WASAPI 指定设备选择、AAC/MP4 音频未实现**；多屏、光标、PrintWindow、WASAPI 真实声卡未在个人 Windows 实机人工验证。
 - **macOS**：核心库、CLI、合成录制与截屏（PNG/JPEG/BMP）、H.264 编码与 MP4/MKV 封装可构建并运行；原生 ScreenCaptureKit 与音频尚未实现，请求原生采集返回 `BACKEND_UNSUPPORTED` / `AUDIO_UNAVAILABLE`。
 
 ### Windows 便携版（可直接运行 GUI）
@@ -35,9 +35,9 @@ GitHub Actions 构建产物 `rsre-windows-x86_64` 解压后就是一个便携目
 
 1. 把 artifact zip 解压到可写目录（例如桌面新建文件夹）。
 2. 双击 `start-recorder.bat` 启动 `rsre-gui.exe`。
-3. 在界面中选择来源（主显示器 / 主屏区域 / 指定窗口）、帧率、时长（0 为手动）、容器与音频（无音频 / 系统声音回环 / 麦克风 / 系统声音+麦克风），可点「浏览…」选择输出文件。
+3. 在界面中选择来源（显示器 / 区域 / 指定窗口）、帧率、时长（0 为手动）、容器与音频（无音频 / 系统声音回环 / 麦克风 / 系统声音+麦克风），可点「浏览…」选择输出文件。
 4. 点击「● 开始录制」；支持暂停/恢复、停止，界面实时显示时间、FPS、帧数、丢帧与写入大小；完成后点「打开目录」定位文件。
-5. 选择音频时容器自动切为 MKV（PCM S16LE 音轨），请使用 VLC / mpv 等播放器。
+5. 选择音频时容器自动切为 MKV（PCM S16LE 音轨，WASAPI 多声道会下混为立体声），请使用 VLC / mpv 等播放器。
 6. 点击「截屏 PNG/JPEG/BMP」可按当前来源（主显示器 / 区域 / 窗口）立即截屏，并通过保存对话框选择 `.png` / `.jpg` / `.jpeg` / `.bmp`；录制中也可截屏。GUI 目前保存原始截图，交互式标注编辑器尚未接入 GUI，可用命令行 `rsre annotate` 做批量标注。
 
 便携包同时保留 `record-screen.bat`（CLI 包装，默认录制主屏 10 秒）与 `rsre.exe` 命令行：
@@ -56,7 +56,7 @@ GitHub Actions 构建产物 `rsre-windows-x86_64` 解压后就是一个便携目
 .\rsre-gui.exe --help
 ```
 
-说明：仅主显示器；区域需手动输入坐标（无屏幕框选遮罩）；窗口采集是主屏内窗口矩形截图（会跟随窗口移动，被遮挡时会抓到上层内容，窗口尺寸变化需停止重录）；不带硬件光标；WASAPI 仅使用 Windows 默认输出/输入端点；未做代码签名（SmartScreen 可能提示）。详见包内 `WINDOWS-README.txt`。
+说明：多显示器按 `displays` 枚举 id 选择；区域是虚拟桌面坐标（需手动输入，无屏幕框选遮罩）；窗口采集优先 `PrintWindow(PW_RENDERFULLCONTENT)`，失败回退屏幕矩形 `BitBlt`，目标窗口尺寸变化时停止录制；`CursorMode::Visible` 会合成软件光标；WASAPI 仅使用 Windows 默认输出/输入端点（多声道下混）；中文字体使用系统 Microsoft YaHei UI / SimSun，`--font` 自定义路径在 Windows 不支持；未做代码签名（SmartScreen 可能提示）。详见包内 `WINDOWS-README.txt`。
 
 ### Feature 裁剪
 
@@ -113,7 +113,7 @@ DISPLAY=:99.0 ./target/release/rsre screenshot --source primary --timeout-ms 500
 DISPLAY=:99.0 ./target/release/rsre screenshot --source region:0,0,640,360 --output /tmp/region.bmp
 ```
 
-标注截屏（自研标注引擎，按 `--op` 顺序光栅化到截图像素；文字使用内置 ASCII 矢量笔画字体）：
+标注截屏（自研标注引擎，按 `--op` 顺序光栅化到截图像素；ASCII 用内置矢量笔画字体，非 ASCII 文字在 Linux/macOS 通过系统 `libfreetype` 动态加载渲染（可用 `RSRE_FONT_PATH` 或 `--font` 指定字体），在 Windows 使用系统 GDI 中文字体）：
 
 ```bash
 ./target/release/rsre annotate --source synthetic:640x360 --cursor hidden -o /tmp/annot.png \
@@ -127,7 +127,7 @@ DISPLAY=:99.0 ./target/release/rsre screenshot --source region:0,0,640,360 --out
   --op "redact:540,300,70,30,#000000"
 ```
 
-`--op` 可重复，支持：`rect:x,y,w,h[,color[,thickness[,filled]]]`、`ellipse:` 同上、`line:x1,y1,x2,y2[,color[,thickness]]`、`arrow:` 同上、`text:x,y,scale,color,text...`、`number:x,y,radius,color,label`、`mosaic:x,y,w,h,block`、`highlight:x,y,w,h,color,alpha`、`redact:x,y,w,h,color`；颜色支持 `#RRGGBB`、`RRGGBB` 或 `red|orange|yellow|green|blue|white|black`。`rsre screenshot` 也接受同样的 `--op`，`rsre annotate` 要求至少一个 `--op`。
+`--op` 可重复，支持：`rect:x,y,w,h[,color[,thickness[,filled]]]`、`ellipse:` 同上、`line:x1,y1,x2,y2[,color[,thickness]]`、`arrow:` 同上、`text:x,y,scale,color,text...`（支持中文，emoji 彩色字体不支持）、`number:x,y,radius,color,label`（仅 ASCII）、`mosaic:x,y,w,h,block`、`highlight:x,y,w,h,color,alpha`、`redact:x,y,w,h,color`；颜色支持 `#RRGGBB`、`RRGGBB` 或 `red|orange|yellow|green|blue|white|black`。`rsre screenshot` 也接受同样的 `--op`，`rsre annotate` 要求至少一个 `--op`。
 
 `--source` 与 `record` 使用同一套规格（`primary` / `display:<id>` / `window:<id>` / `region:<x,y,w,h>[@display]` / `synthetic[:WxH]`）；成功时 stdout 输出 JSON 摘要（`path/width/height/format/bytes_written/pts_ms/annotations`）。C ABI 为 `rsre_screenshot` / `rsre_annotate_screenshot` + `rsre_screenshot_last_summary_json`（`ops_text` 按行分隔），Python 为 `rsre_ffi.take_screenshot(...)` / `screenshot_synthetic(...)` / `annotate_screenshot(...)`。标注引擎本身也提供 Rust API：`Annotation::parse`、`render_annotations`、`AnnotationEditor`（撤销/重做）。
 
@@ -152,12 +152,12 @@ DISPLAY=:99.0 ./target/release/rsre screenshot --source region:0,0,640,360 --out
 | 捕获 | Linux X11 手写协议客户端（Unix/TCP、Xauthority、RandR 1.5、GetImage、软件光标合成、软件 tile 脏区）；Windows GDI 原生主屏/区域/顶层窗口矩形采集（纯 Win32 FFI，奇数尺寸自动裁到偶数）；合成后端（确定性、可注入时钟、可注入 `DeviceLostAt`/`PermissionRevokedAt` 故障） | Linux X11 真实 `:99.0`（1920×1080 Xvfb+Openbox，Chromium 窗口）：显示器/区域/窗口捕获、枚举通过；Windows GDI 主屏真实捕获与 GUI 隐藏录制在 GitHub Actions `windows-latest` 通过；合成后端全部通过 |
 | 帧契约/归一化 | `NormalizedFrame`；`MediaClock` 注入；BGRA8/NV12/P010 转换；0/90/180/270 旋转；正/负 stride；seq 单调分配；P010→NV12 tone map（SDR/limited range 逻辑有单测） | 单元 + 确定性属性测试通过；无真实 HDR 输入 |
 | 路由 | 有界队列（默认 3，可配 1..=64）；DropOldest / CoalesceDirty / Backpressure；过期帧丢弃；持续过载事件 + 引擎降帧 25%（下限 10fps）；队列/丢弃/合并指标 | 单元测试 + 随机 push/pop 属性测试通过 |
-| 视频编码 | 自研 H.264 Baseline（8-bit 4:2:0、CAVLC、无 B 帧、Intra16x16 帧内预测 + 变换编码 IDR、P 帧多尺度运动搜索/补偿 + 残差、x86_64 SSE2 SAD 快速路径、SPS/PPS/avcC extradata、强制 IDR、QP 反馈码控） | FFmpeg 交叉解码通过（IDR/P 帧 MAE<8）；release 1080p 合成编码 31.00 fps、1440p 20.92 fps、4K 8.00 fps（2 vCPU VM，见性能报告）；按媒体时长实测码率 42.13/22.24/182.55 Mbps（1080p/1440p/4K），三档均高于 8 Mbps 目标 |
-| 音频 | `AudioCapture` 契约；合成双音源；采样计数 PTS；通道转换；流式线性重采样；混音；NLMS AEC（128 taps）；Linux ALSA；Windows WASAPI 共享模式系统回环 + 默认麦克风（纯 COM FFI）；MKV 独立音轨 | 合成源/重采样/混音/AEC/代码路径有单测与引擎集成测试；Windows WASAPI 格式解码单测在 `windows-latest` 通过；本机无 `/dev/snd` 且 CI runner 无真实音频端点，ALSA 与 WASAPI 实机声卡采集**未验证**；Linux 系统音频回环未实现 |
+| 视频编码 | 自研 H.264 Baseline（8-bit 4:2:0、CAVLC、无 B 帧、Intra16x16 帧内预测 + 变换编码 IDR、P 帧多尺度运动搜索/补偿 + 残差、x86_64 SSE2 SAD 快速路径、SPS/PPS/avcC extradata、强制 IDR、QP 反馈码控） | FFmpeg 交叉解码通过（IDR/P 帧 MAE<8）；release 60 帧 8 Mbps 高熵合成基准 1080p 70.34 fps、1440p 32.82 fps、4K 22.42 fps，三档平均码率均 8.00 Mbps（2 vCPU VM；通过帧级预算 + 高 QP 跳宏块约束码率，高熵合成下画质为保码率牺牲残差，真实桌面/视频画质未验证）；短 clip 画质测试 IDR/P 帧 MAE<8 通过 |
+| 音频 | `AudioCapture` 契约；合成双音源；采样计数 PTS；通道转换；流式线性重采样；混音；NLMS AEC（128 taps）；Linux ALSA 非阻塞读（无数据返回 `Ok(None)`，避免 stop 超时遗留线程）；Windows WASAPI 共享模式系统回环 + 默认麦克风（纯 COM FFI；按 `WAVEFORMATEXTENSIBLE` 声道掩码下混 5.1/7.1 到立体声/单声道）；MKV 独立音轨 | 合成源/重采样/混音/AEC/代码路径有单测与引擎集成测试；Windows WASAPI 格式解码单测在 `windows-latest` 通过；本机无 `/dev/snd` 且 CI runner 无真实音频端点，ALSA 与 WASAPI 实机声卡采集**未验证**；Linux 系统音频回环未实现 |
 | 封装 | 自研 MP4（fragmented `moof`/`mdat` + faststart 临时 mdat 回填 `stco`，>4GiB 使用 `co64` + largesize `mdat`）；自研 MKV（EBML、Cluster/SimpleBlock、Cues、实时回写 Duration、PCM 音轨）；PTS 归并 `Interleaver`；分段；标题/软件版本元数据；写入失败/磁盘满传播 | ffprobe/ffmpeg 零错误解码通过（fragmented/faststart MP4、MKV 视频 + 2 PCM 轨）；`co64` 分支有单测、>4GiB 实文件未端到端验证；kill -9 100 次结果见 `reports/kill9_100.txt` |
 | 引擎 | Idle/Recording/Paused/Stopping/Error 状态机；capture/encode/audio/mux 独立线程；有界通道；暂停恢复时间轴；分段；错误 finalize；重复 stop 幂等；多实例隔离；资源计数；诊断导出（脱敏） | 9 项引擎集成测试通过（含 3 次重启 × 100 次暂停/恢复、故障注入、disk-full、诊断脱敏） |
 | 截屏与图片编码 | 单帧截屏复用采集/归一化/旋转/tone-map 路径；自研 PNG（LZ77 + 固定 Huffman DEFLATE、Adler-32、CRC-32、5 种扫描行滤波器）、Baseline JPEG（YCbCr 4:4:4、标准量化/Huffman 表、quality 1..=100）、24-bit BMP（bottom-up BGR、4 字节对齐）；CLI/GUI/C ABI/Python 入口 | 单元 9 项 + 截图集成 4 项 + FFI 截图 2 项通过；开源验证：PIL 成功解码三种格式（BMP 与 PNG 逐像素一致、JPEG 平均绝对误差 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG 截屏；Windows CI `--smoke-screenshot` 与 `screenshot --source primary`。**未实现**：贴图、滚动长截图、OCR、云分享、截图历史管理 |
-| 截图标注引擎 | 零依赖自研光栅化：矩形/椭圆（抗锯齿描边或填充）、直线/箭头（距离场抗锯齿 + 4×4 超采样箭头）、文字（内置 ASCII 矢量笔画字体，缩放 1..=16）、序号圆标、马赛克、半透明高亮、纯色遮盖；输入裁剪、无效参数/非 ASCII 文本显式报错；`AnnotationEditor` 线性撤销/重做；按命令顺序分层渲染 | 4 项标注单元测试 + 标注集成/FFI 测试通过；PIL 解码校验全原语示例图；Linux/macOS/Windows CI 标注 CLI 冒烟；**未实现**：交互式 GUI 标注画布与鼠标拖拽、中文/emoji 字体、裁剪/贴纸/图层重排、截图历史与云端分享 |
+| 截图标注引擎 | 零依赖自研光栅化：矩形/椭圆（抗锯齿描边或填充）、直线/箭头（距离场抗锯齿 + 4×4 超采样箭头）、文字（ASCII 内置矢量笔画字体，缩放 1..=16；非 ASCII 走系统 FreeType（Linux/macOS 动态加载）或 Win32 GDI 字体，输入校验仅拒绝控制字符）、序号圆标、马赛克、半透明高亮、纯色遮盖；输入裁剪、无效参数/缺少字体显式报错；`AnnotationEditor` 线性撤销/重做；按命令顺序分层渲染 | 5 项标注单元测试 + 标注集成/FFI 测试通过；PIL 解码校验全原语示例图；Linux/Windows CI 英文与中文标注 CLI 冒烟（Linux 需系统字体，Windows 用 GDI）；本机实测中文标注 PNG 渲染清晰；**未实现**：交互式 GUI 标注画布与鼠标拖拽、彩色 emoji 字体、裁剪/贴纸/图层重排、截图历史与云端分享 |
 | CLI / FFI | `rsre` CLI；`include/rsre.h` C ABI（配置、启停、暂停恢复、指标/事件 JSON 轮询、摘要、诊断导出、截图、标注截图）；Python ctypes 绑定 | CLI/C/Python 实测通过 |
 | 基准 | `rsre-bench` release 基准；`scripts/chaos_kill9.sh`、`scripts/soak_test.sh`、`scripts/ci.sh` | 数据见 `reports/` 与 [docs/performance-report.md](docs/performance-report.md) |
 

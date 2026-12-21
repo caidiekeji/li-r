@@ -28,7 +28,7 @@ ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,si
 
 `screenshot` 选项：`-o/--output PATH`（默认 `screenshot.png`，支持 `.png` / `.jpg` / `.jpeg` / `.bmp`）、`--source SPEC`（与 `record` 相同，默认 `primary`）、`--display NAME`、`--cursor visible|hidden`、`--timeout-ms N`（1..=60000，默认 5000）、`--jpeg-quality N`（1..=100，默认 90）。成功时 stdout 输出 JSON 摘要 `{"path":...,"width":...,"height":...,"format":"png|jpeg|bmp","bytes_written":...,"pts_ms":...,"annotations":N}`。
 
-标注选项：`--op SPEC` 可重复（`rsre screenshot` 可选，`rsre annotate` 至少一个），按出现顺序渲染；坐标系为截图左上角原点、像素单位。支持格式：`rect:x,y,w,h[,color[,thickness[,filled]]]`、`ellipse:x,y,w,h[,color[,thickness[,filled]]]`、`line:x1,y1,x2,y2[,color[,thickness]]`、`arrow:x1,y1,x2,y2[,color[,thickness]]`、`text:x,y,scale,color,text...`、`number:x,y,radius,color,label`、`mosaic:x,y,w,h,block`、`highlight:x,y,w,h,color,alpha`、`redact:x,y,w,h,color`。颜色支持 `#RRGGBB`、`RRGGBB` 和 `red|orange|yellow|green|blue|white|black`。内置文字字体为 ASCII 矢量笔画字体，非 ASCII 字符会返回明确的 `InvalidConfig` 错误；标注引擎为纯自研实现，无第三方字体或图形库。
+标注选项：`--op SPEC` 可重复（`rsre screenshot` 可选，`rsre annotate` 至少一个），按出现顺序渲染；坐标系为截图左上角原点、像素单位。支持格式：`rect:x,y,w,h[,color[,thickness[,filled]]]`、`ellipse:x,y,w,h[,color[,thickness[,filled]]]`、`line:x1,y1,x2,y2[,color[,thickness]]`、`arrow:x1,y1,x2,y2[,color[,thickness]]`、`text:x,y,scale,color,text...`、`number:x,y,radius,color,label`、`mosaic:x,y,w,h,block`、`highlight:x,y,w,h,color,alpha`、`redact:x,y,w,h,color`。颜色支持 `#RRGGBB`、`RRGGBB` 和 `red|orange|yellow|green|blue|white|black`。ASCII 使用内置矢量笔画字体；非 ASCII（如中文）在 Linux/macOS 通过系统 FreeType 2 动态加载渲染，可用 `--font PATH` 或 `RSRE_FONT_PATH` 指定字体文件；Windows 使用系统 GDI 字体（Microsoft YaHei UI/SimSun），`--font` 不支持自定义路径。缺字、彩色 emoji、缺少字体或 FreeType 时返回明确的 `InvalidConfig` 错误。
 
 `record` 主要选项（完整列表见 `--help`）：
 
@@ -108,7 +108,7 @@ fn main() -> rsre::Result<()> {
 | Linux X11 | 已实现并实测（x86_64；Ubuntu 22.04）；需要 `DISPLAY` 与可访问的 X 显示（本地 socket 或 Xauthority） |
 | Linux Wayland | **未实现**：`WAYLAND_DISPLAY` 下没有 PipeWire Portal 采集；仅可显式用 `--source synthetic` 或 XWayland 的 X11 `DISPLAY` |
 | Linux 系统音频 | **未实现**（PulseAudio/PipeWire monitor 回环）；`--audio system` 返回 `AUDIO_UNAVAILABLE`；麦克风走 ALSA，需 libasound 与捕获设备 |
-| Windows | GDI 主屏/区域/顶层窗口矩形采集、原生 Win32 GUI 录屏/截屏、WASAPI 默认端点音频已实现；**未实现** DXGI/WGC、多显示器、硬件光标、硬件编码 |
+| Windows | GDI 多显示器/虚拟桌面区域/`PrintWindow` 优先窗口采集、软件光标合成、原生 Win32 GUI 录屏/截屏、GDI 中文标注字体、WASAPI 默认端点音频与多声道下混已实现；**未实现** DXGI/WGC、窗口尺寸变化重建编码器、WASAPI 指定设备、硬件编码 |
 | macOS | **未实现**（无 ScreenCaptureKit/VideoToolbox） |
 
 特性裁剪：`x11` 同时受 `target_os = "linux"` 与 `feature = "x11"` 门控，非 Linux 目标不会编译 X11 模块并返回 `BACKEND_UNSUPPORTED`；`h264`/`mp4`/`mkv`/`ffi` 也可独立关闭。其他平台：ALSA 通过运行时 `dlopen("libasound.so.2")` 加载，代码未在 Windows/macOS 编译验证。

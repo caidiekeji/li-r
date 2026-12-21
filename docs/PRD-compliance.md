@@ -21,17 +21,17 @@
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
 | 单帧截屏（主屏/区域/窗口/合成）与 PNG/JPEG/BMP 自研编码 | ✅ | `src/screenshot.rs`、`src/image/{mod,deflate,png,jpeg,bmp}.rs`；零第三方依赖；`rsre screenshot`、`rsre_screenshot` C ABI、Python `take_screenshot`、Windows GUI「截屏 PNG/JPEG/BMP」按钮；单元 9 + 集成 4 + FFI 2 项通过；PIL 解码校验 PNG/JPEG/BMP（BMP=PNG 逐像素一致，JPEG MAE 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG；Windows CI `--smoke-screenshot`。Windows GDI 区域要求偶数尺寸（后端 4:2:0 裁剪约束，已在截图入口显式拒绝奇数区域） |
-| 截图标注引擎（矩形/椭圆/直线/箭头/文字/序号/马赛克/高亮/遮盖） | ✅ 核心与 CLI/FFI | `src/annotate.rs` 零依赖光栅化与内置 ASCII 矢量字体；`rsre annotate --op`、`rsre_annotate_screenshot`（按行 ops）、Python `annotate_screenshot`、`AnnotationEditor` 撤销/重做；4 项单元 + 集成/FFI 测试；PIL 解码校验全原语示例；Linux/macOS/Windows CI 冒烟。非 ASCII 文本（中文/emoji）与交互式 GUI 标注画布未实现 |
+| 截图标注引擎（矩形/椭圆/直线/箭头/文字/序号/马赛克/高亮/遮盖） | ✅ 核心与 CLI/FFI | `src/annotate.rs` 光栅化：ASCII 内置矢量字体，中文等非 ASCII 在 Linux/macOS 动态加载系统 FreeType 2、Windows 使用 GDI 系统字体（`src/unicode_font.rs`，可 `--font`）；`rsre annotate --op`、`rsre_annotate_screenshot`、Python `annotate_screenshot`、`AnnotationEditor` 撤销/重做；5 项单元 + 集成/FFI 测试；PIL 解码校验全原语示例；Linux/Windows CI 中英文冒烟。彩色 emoji 与交互式 GUI 标注画布未实现 |
 | 截图专业编辑与工作流（交互式标注 GUI、裁剪/贴纸/图层重排、滚动长截图、OCR、历史管理、分享、全局快捷键、托盘） | ❌ | 尚未实现；当前提供核心/命令行/API 标注与原始截图保存 |
 
 ## 7.1 捕获（CAP）
 
 | ID | 状态 | 证据 / 缺口 |
 |---|---|---|
-| CAP-001 显示器捕获（P0，主/指定显示器，1080p60，首帧<1s） | 🟡 | Linux X11 主屏/`display:<id>` 已实现并实测（真实 `:99` 1920×1080 10fps 录制，ffmpeg 可播；首帧延迟 metric 在 debug X11 为 ~233ms、soak 合成 2.94ms，<1s）；**1080p60 未达标**（自研编码器 1080p 31.00fps，见性能报告）；Windows GDI 主屏/区域/顶层窗口矩形已实现并通过 `windows-latest` 真实主屏捕获冒烟，但 DXGI/WGC 与多显示器未实现；macOS 原生捕获未实现 |
+| CAP-001 显示器捕获（P0，主/指定显示器，1080p60，首帧<1s） | 🟡 | Linux X11 主屏/`display:<id>` 已实现并实测（真实 `:99` 1920×1080 10fps 录制，ffmpeg 可播；首帧延迟 metric 在 debug X11 为 ~233ms、soak 合成 2.94ms，<1s）；**1080p60 未达标**（自研编码器 1080p 31.00fps，见性能报告）；Windows GDI 多显示器/区域/`PrintWindow` 优先窗口与软件光标已实现并通过 `windows-latest` 真实主屏捕获冒烟，DXGI/WGC 未实现，多屏/光标/PrintWindow 实机待验证；macOS 原生捕获未实现 |
 | CAP-002 窗口捕获（P0，指定窗口、遮挡行为明确、尺寸变化可处理） | 🟡 | X11 窗口捕获/枚举已测（Chromium 窗口）；截图基于根窗口坐标，被遮挡时抓到上层遮挡内容（确定但非独立窗口合成）；窗口几何变化会重新查询，但运行中编码器不重建→尺寸变化可能触发编码错误收尾（FRM-005 未实现） |
 | CAP-003 区域捕获（P1，矩形与坐标/DPI 正确） | ✅ | X11 区域捕获测试通过；DPI/缩放因子在 `DisplayInfo.scale_factor` 查询，但仅 1.0 缩放环境实测 |
-| CAP-004 多显示器（P0，指定显示器、跨屏坐标、分辨率独立） | 🟡 | RandR `GetMonitors` 枚举与 `display:<id>` 支持已实现；本机仅 1 个显示器，多屏坐标/并行未验证（`examples/multi_monitor` 已在单屏跑通） |
+| CAP-004 多显示器（P0，指定显示器、跨屏坐标、分辨率独立） | 🟡 | Linux RandR `GetMonitors` 与 Windows `EnumDisplayMonitors` 枚举、`display:<id>` 与虚拟桌面区域已实现；本机仅 1 个 X11 显示器，多屏坐标/并行未在真实多屏硬件验证 |
 | CAP-005 光标捕获与合成（P0，可见/隐藏可配、PTS 正确、无闪烁） | 🟡 | X11 `composite_cursor` 软件合成可见/隐藏实现，脏区比较包含光标；无视觉人工检查与闪烁专项测试 |
 | CAP-006 高帧率捕获 120fps（P1，偏差<5%） | 🟡 | 配置范围 1..=120、后端 `set_target_fps` 动态调整；实测 10/15/20/30fps，**120fps 未实测**，且全链路受编码器吞吐限制（1080p 23fps） |
 | CAP-007 脏区/移动矩形元数据（P0） | ✅ | 软件 tile 比较产生 dirty_rects（X11 与合成源均随帧携带）；`software_dirty_rects_finds_only_changed_region` 单测；格式统一 `Vec<Rect>`；未用 XDamage 硬件扩展 |
@@ -89,7 +89,7 @@
 | AUD-002 采样计数 PTS（P0） | ✅ | `synthetic_audio_pts_follow_sample_count`、`sample_counting_clock_advances_exactly` 单测；引擎音频线程按采样计数生成 PTS |
 | AUD-003 重采样与格式统一（P0） | ✅ | 流式线性重采样、通道转换有单测与随机属性测试（输出帧数、样本界）；统一 S16LE PCM |
 | AUD-004 共享 MediaClock；同步偏差 P95<40ms（P0） | 🟡 | 与视频使用同一 `MediaClock` 基线；修正漂移指标（估算同一时刻两流时间轴位置，而非直接比较不同发包周期的最新 PTS）后，**90s soak P95 9.83ms（平均 0.42ms、峰值 27.94ms）**；2 小时测试未执行 |
-| AUD-005 音源选择与混音（P0） | 🟡 | 合成源、混音与独立音量单测通过；Windows WASAPI 系统回环/默认麦克风已实现并通过编译与格式解码单测，但未在真实声卡上验证且仅支持默认端点；Linux 系统回环未实现返回 `AUDIO_UNAVAILABLE`；ALSA 麦克风未实机验证 |
+| AUD-005 音源选择与混音（P0） | 🟡 | 合成源、混音与独立音量单测通过；Windows WASAPI 系统回环/默认麦克风与多声道掩码下混已实现并通过交叉编译与格式/5.1/7.1 下混单测，但未在真实声卡上验证且仅支持默认端点；Linux 系统回环未实现返回 `AUDIO_UNAVAILABLE`；ALSA 非阻塞读取已实现但无 `/dev/snd` 未实机验证 |
 | AUD-006 AEC（P1，可开关，无明显回声） | 🟡 | NLMS（128 taps）单测：合成延迟回声衰减 >10dB；`--aec` 接入引擎；无真实扬声器/麦克风声学验证 |
 | AUD-007 音频设备丢失恢复（P0） | ❌ | ALSA 读错误返回错误/安全失败；无自动重连；未做真实设备拔出测试 |
 | AUD-008 多轨输出（P1） | ✅ | MKV 写入视频 + 独立系统/麦克风 PCM 轨（track 2/3）；`tests/mux_ffmpeg.rs`、引擎集成测试、soak ffprobe 确认 3 streams |
@@ -148,7 +148,7 @@
 
 | ID | 状态 | 证据 / 缺口 |
 |---|---|---|
-| PLT-001 Windows（P0） | 🟡 | GDI 主屏/区域/顶层窗口矩形捕获、原生 Win32 GUI（`rsre-gui.exe`）与 WASAPI 系统回环/默认麦克风已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟与隐藏 GUI 录制冒烟（见 `.github/workflows/ci.yml`），WASAPI 真实声卡未验证；DXGI/WGC、多屏、指定音频设备、NVENC/QSV/AMF 未实现 |
+| PLT-001 Windows（P0） | 🟡 | GDI 多显示器/区域/`PrintWindow` 优先窗口/软件光标、原生 Win32 GUI、GDI 中文标注、WASAPI 默认端点与多声道下混已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟、中英文标注冒烟；WASAPI 真实声卡、多屏/光标/PrintWindow 运行时待实机验证；DXGI/WGC、窗口尺寸变化重建编码器、指定音频设备、AAC/MP4、NVENC/QSV/AMF 未实现 |
 | PLT-002 macOS（P0） | ❌ | 未实现 ScreenCaptureKit/VideoToolbox；GitHub Actions `macos-15` 已通过编译、Clippy、完整测试与合成源冒烟 |
 | PLT-003 Linux X11（P0） | ✅ | Ubuntu 22.04 x86_64 实测；VAAPI 可选未实现（不强制） |
 | PLT-004 Linux Wayland（P0） | ❌ | PipeWire Portal 未实现 |

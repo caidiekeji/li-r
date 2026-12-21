@@ -14,6 +14,8 @@ use crate::time::MediaTime;
 
 const RTLD_NOW: c_int = 2;
 const SND_PCM_STREAM_CAPTURE: c_int = 1;
+const SND_PCM_NONBLOCK: c_int = 1;
+const ALSA_EAGAIN: c_int = 11;
 const SND_PCM_FORMAT_S16_LE: c_int = 2;
 const SND_PCM_ACCESS_RW_INTERLEAVED: c_int = 0;
 
@@ -226,8 +228,17 @@ impl AudioCapture for AlsaCapture {
         let cdev = CString::new(device.clone())
             .map_err(|_| RsreError::config("ALSA device name contains an interior NUL byte"))?;
         let mut ptr: *mut c_void = std::ptr::null_mut();
-        // SAFETY: cdev is NUL-terminated, stream is capture, mode 0 (blocking), ptr is valid out.
-        let rc = unsafe { (api.open)(&mut ptr, cdev.as_ptr(), SND_PCM_STREAM_CAPTURE, 0) };
+        // Non-blocking open keeps capture_chunk from blocking the engine's stop path when the
+        // device is silent or suspended; callers poll at the engine's chunk cadence.
+        // SAFETY: cdev is NUL-terminated, stream is capture, ptr is a valid out pointer.
+        let rc = unsafe {
+            (api.open)(
+                &mut ptr,
+                cdev.as_ptr(),
+                SND_PCM_STREAM_CAPTURE,
+                SND_PCM_NONBLOCK,
+            )
+        };
         if rc < 0 || ptr.is_null() {
             return Err(RsreError::audio(
                 ErrorCode::AudioUnavailable,
@@ -289,6 +300,9 @@ impl AudioCapture for AlsaCapture {
                 frames as c_ulong,
             )
         } as c_int;
+        if rc == -ALSA_EAGAIN {
+            return Ok(None);
+        }
         if rc < 0 {
             // SAFETY: pcm.ptr is valid; recover handles XRUN/suspend for this handle.
             let rec = unsafe { (pcm.api.recover)(pcm.ptr, rc, 1) };
@@ -309,6 +323,9 @@ impl AudioCapture for AlsaCapture {
                     frames as c_ulong,
                 )
             } as c_int;
+            if rc == -ALSA_EAGAIN {
+                return Ok(None);
+            }
             if rc < 0 {
                 return Err(RsreError::audio(
                     ErrorCode::DeviceLost,

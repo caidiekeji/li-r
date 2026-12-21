@@ -12,9 +12,10 @@ Quick start
 Graphical recorder features
 ---------------------------
 - Native Win32 window built from our own Rust code (no third-party crate, no WebView).
-- Source: primary display, primary-display region (X/Y/W/H), or a visible top-level window.
+- Source: any enumerated display (display:<id> / primary), virtual-desktop region (X/Y/W/H), or a visible top-level window.
 - FPS 1..=120, optional auto-stop duration, MP4 or MKV container.
 - Audio: none, system sound (WASAPI loopback), microphone (WASAPI capture), or both.
+  Multi-channel WASAPI formats are downmixed to stereo/mono via WAVEFORMATEXTENSIBLE channel mask.
 - Selecting audio switches the container to MKV (PCM S16LE audio tracks).
 - Start / Pause / Resume / Stop; live elapsed time, FPS, frame and byte counters.
 - "Screenshot" button captures the currently selected source (primary / region / window) via a save
@@ -46,24 +47,26 @@ rsre-gui.exe --version
 
 What works now
 --------------
-- Native Windows primary-display capture through GDI BitBlt (BGRA8).
-- Region and top-level window-rectangle capture on the primary display.
+- Native Windows display capture through GDI BitBlt (BGRA8), enumerating all monitors (primary first).
+- Virtual-desktop region capture and top-level window capture (PrintWindow PW_RENDERFULLCONTENT first, fallback PrintWindow(0)/BitBlt).
+- Software cursor compositing when CursorMode::Visible is requested (CLI --cursor visible; GUI capture path as exposed).
 - Built-in H.264 Baseline encoder and MP4/MKV muxers with no third-party runtime DLLs.
 - WASAPI shared-mode system loopback and default microphone capture (PCM S16LE in MKV).
 - Synthetic source and synthetic PCM audio for testing.
 - Screenshot capture (PNG/JPEG/BMP) through CLI, C ABI (rsre_screenshot) and GUI.
-- CLI/C/Python annotation pipeline (rect, ellipse, line, arrow, ASCII text, number, mosaic, highlight, redact) via `rsre annotate --op` / `rsre_annotate_screenshot`. The GUI screenshot button saves the raw capture; interactive annotation editing in the GUI is not implemented yet.
+- CLI/C/Python annotation pipeline (rect, ellipse, line, arrow, text, number, mosaic, highlight, redact) via `rsre annotate --op` / `rsre_annotate_screenshot`. ASCII text uses the built-in vector font; Chinese/non-ASCII text uses Windows GDI system fonts (Microsoft YaHei UI / SimSun). The GUI screenshot button saves the raw capture; interactive annotation editing in the GUI is not implemented yet.
 
 Known limitations
 -----------------
-- Only the primary display is supported (multi-monitor is not implemented).
+- Multi-monitor capture enumerates displays, but has not yet been manually verified on a real multi-monitor Windows desktop.
+- Window capture relies on PrintWindow; if the target app ignores it, the fallback BitBlt captures the screen rectangle (may include occluding windows). Window resize stops recording instead of rebuilding the encoder.
 - Audio uses the Windows default render/capture endpoints; selecting a specific device is not implemented.
 - Audio tracks are PCM S16LE and require MKV; MP4 audio (AAC) is not implemented.
 - DXGI Desktop Duplication / Windows Graphics Capture are not implemented; GDI is used.
-- No hardware cursor is composited into captured frames.
+- Cursor is software-composited in the capture bitmap; no hardware cursor metadata track.
 - The GUI does not provide an on-screen region selection overlay; enter region coordinates manually.
 - The binaries are not code-signed, so Windows SmartScreen may ask for confirmation.
 - The GUI screenshot button saves raw captures; annotations are available from the CLI/API for
-  now (no interactive GUI annotation canvas, non-ASCII text font, scrolling capture, OCR,
-  history manager or cloud sharing yet). Windows capture requires even region dimensions
+  now (no interactive GUI annotation canvas, color emoji font, scrolling capture, OCR,
+  history manager or cloud sharing yet). `--font PATH` is rejected on Windows because GDI selects system fonts. Windows capture requires even region dimensions
   (GDI backend crops at most one edge pixel for 4:2:0-safe geometry; GUI validates this).

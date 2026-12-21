@@ -66,6 +66,7 @@ SCREENSHOT / ANNOTATE OPTIONS:\n\
       --cursor visible|hidden  Cursor compositing (default visible)\n\
       --timeout-ms N           First-frame timeout in milliseconds 1..=60000 (default 5000)\n\
       --jpeg-quality N         JPEG quality 1..=100 (default 90)\n\
+      --font PATH              Unicode font file for text labels (FreeType builds)\n\
       --op SPEC                Add an annotation (repeatable; see ANNOTATION OPS)\n\
 \n\
 ANNOTATION OPS (pixel coordinates, top-left origin, rendered in command order):\n\
@@ -551,6 +552,7 @@ fn screenshot_command(args: Vec<String>, require_annotation: bool) -> i32 {
     let mut source_set = false;
     let mut cursor_set = false;
     let mut annotations: Vec<Annotation> = Vec::new();
+    let mut font_path: Option<String> = None;
     while let Some(arg) = reader.next() {
         let mut need = |flag: &str| reader.value(flag);
         let parsed: Result<(), String> = (|| {
@@ -584,6 +586,7 @@ fn screenshot_command(args: Vec<String>, require_annotation: bool) -> i32 {
                         .parse()
                         .map_err(|_| "invalid --jpeg-quality".to_owned())?
                 }
+                "--font" => font_path = Some(need(&arg)?),
                 "--op" | "--annotate" => {
                     let spec = need(&arg)?;
                     annotations.push(Annotation::parse(&spec).map_err(|e| e.to_string())?);
@@ -610,6 +613,7 @@ fn screenshot_command(args: Vec<String>, require_annotation: bool) -> i32 {
     let options = ScreenshotOptions {
         timeout,
         jpeg_quality,
+        font_path,
     };
     match save_annotated_screenshot(&cfg, &output, &options, &annotations) {
         Ok(summary) => {

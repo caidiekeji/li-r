@@ -22,7 +22,7 @@ jobs:
         with:
           components: rustfmt, clippy
       - name: Install runtime test tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb fonts-wqy-zenhei
       - name: Run CI
         run: bash scripts/ci.sh
       - name: Upload Linux binaries
@@ -71,6 +71,9 @@ jobs:
           .\target\release\rsre.exe annotate --source synthetic:320x180 --cursor hidden --op "rect:10,10,80,40,#FF3B30,4,false" --op "text:16,60,2,#FFFFFF,RSRE" --output smoke_annot.png
           if (-not (Test-Path smoke_annot.png)) { throw "smoke_annot.png was not created" }
           if ((Get-Item smoke_annot.png).Length -le 0) { throw "smoke_annot.png is empty" }
+          .\target\release\rsre.exe annotate --source synthetic:320x180 --cursor hidden --op "rect:10,10,80,40,#FF3B30,4,false" --op "text:16,60,2,#FFFFFF,中文标注" --output smoke_annot_zh.png
+          if (-not (Test-Path smoke_annot_zh.png)) { throw "smoke_annot_zh.png was not created" }
+          if ((Get-Item smoke_annot_zh.png).Length -le 0) { throw "smoke_annot_zh.png is empty" }
           $guiVersion = & .\target\release\rsre-gui.exe --version
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --version failed" }
           $guiSmoke = & .\target\release\rsre-gui.exe --smoke

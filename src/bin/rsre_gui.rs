@@ -1416,6 +1416,7 @@ mod gui {
             let options = ScreenshotOptions {
                 timeout: MediaDuration::from_secs(5),
                 jpeg_quality: 92,
+                font_path: None,
             };
             let summary = save_screenshot(&cfg, path, &options).map_err(|e| e.to_string())?;
             set_text(self.status_label, "✓ 截图已保存");

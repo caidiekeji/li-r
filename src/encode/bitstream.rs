@@ -17,6 +17,11 @@ impl BitWriter {
         }
     }
 
+    /// Number of bits written so far (used for per-frame rate budgets).
+    pub fn bit_len(&self) -> usize {
+        self.bytes.len() * 8 + self.filled as usize
+    }
+
     pub fn write_bit(&mut self, bit: u8) {
         self.current = (self.current << 1) | (bit & 1);
         self.filled += 1;

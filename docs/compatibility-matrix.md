@@ -9,7 +9,7 @@
 | Ubuntu 22.04 x86_64（内核 6.6.95，Xvfb `:99.0` 1920×1080 + Openbox + Chromium 窗口） | X11 手写协议（RandR 1.5、GetImage、软件光标、tile 脏区） | ✅ 显示器/区域/窗口 | `tests/x11_capture.rs` 2 项通过；`rsre displays/windows` 真实枚举；CLI `--source primary` 录制 1920×1080，ffmpeg 解码零错误；`examples/multi_monitor` 录制 `display:0` 通过 |
 | Ubuntu 22.04 x86_64 | 合成后端 `SyntheticBackend` | ✅ | 单元、引擎 9 项、CLI、FFI、C、Python、soak、kill-9 全部基于此或混用 |
 | Linux Wayland | PipeWire Portal | ❌ | 未实现；`WAYLAND_DISPLAY` 下无采集路径 |
-| Windows x86_64 | GDI 原生主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（DXGI/WGC、多屏、硬件光标未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre.exe screenshot --source primary`、`rsre-gui.exe --smoke`、隐藏 `--smoke-record` GUI 录制与 `--smoke-screenshot` 截屏冒烟（见 `.github/workflows/ci.yml` 的 `windows` 任务）；GUI 未在个人 Windows 机器人工验证 |
+| Windows x86_64 | GDI 多显示器/虚拟桌面区域/`PrintWindow` 优先窗口采集 + 软件光标合成 + 原生 Win32 GUI + GDI 中文标注字体（DXGI/WGC、窗口尺寸变化重建编码器、WASAPI 指定设备、AAC/MP4 音频未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre.exe displays`、`rsre.exe screenshot --source primary`、英文/中文标注冒烟、`rsre-gui.exe --smoke`、隐藏 `--smoke-record` 与 `--smoke-screenshot`；多屏/光标/PrintWindow/WASAPI 实机仍待人工验证 |
 | macOS 12+ Apple Silicon/Intel | 原生 ScreenCaptureKit 未实现；合成后端可用 | 🟡 | 代码按平台条件编译，GitHub Actions `macos-15` 执行 release 构建、严格 Clippy、完整测试与合成源录制；原生采集请求返回 `BACKEND_UNSUPPORTED` |
 | Linux ARM64 | X11 | 🟡 | 代码无 x86 专用指令/内联汇编，但未在 ARM64 构建或实机验证 |
 | 无 GPU 环境 | 纯 CPU 采集/编码 | ✅ | 本机无 `/dev/dri`，全部路径纯 CPU 运行（含 X11 软件路径） |
@@ -50,8 +50,8 @@
 | 设备丢失/权限撤销故障注入 | — | ✅ `DeviceLostAt`/`PermissionRevokedAt` | ❌ |
 | 热插拔自动恢复/动态重建编码器 | ❌ | ❌ | ❌ |
 | 单帧截屏（PNG/JPEG/BMP 自研编码） | ✅ `rsre screenshot`（X11 真实主屏 1920×1080 PNG + 合成源三格式）；CLI/C/Python 均已冒烟 | ✅ 三格式与 PIL 解码校验（BMP 与 PNG 逐像素一致） | 🟡 Windows：GDI + GUI 按钮 + CI `--smoke-screenshot` 冒烟；macOS：合成源截屏可运行，原生 ScreenCaptureKit 未实现 |
-| 截图标注引擎（几何/箭头/ASCII 文字/序号/马赛克/高亮/遮盖） | ✅ `src/annotate.rs`；`rsre annotate` + C ABI + Python；单元/集成测试与 CI 冒烟 | ✅ 合成源标注输出 PIL 解码校验 | ✅ 同一 Rust 核心随三平台构建；Windows/macOS CI 运行 `rsre annotate` 冒烟 |
-| 交互式标注 GUI、裁剪/贴纸/图层重排、滚动长截图/OCR/历史管理 | ❌ | ❌ | ❌ |
+| 截图标注引擎（几何/箭头/ASCII 内置矢量文字 + 中文系统字体/序号/马赛克/高亮/遮盖） | ✅ `src/annotate.rs`；`rsre annotate` + C ABI + Python；单元/集成测试与 CI 冒烟 | ✅ 合成源标注输出 PIL 解码校验 | ✅ 同一 Rust 核心随三平台构建；Windows/macOS CI 运行 `rsre annotate` 冒烟 |
+| 交互式标注 GUI、裁剪/贴纸/图层重排、滚动长截图/OCR/历史管理、彩色 emoji | ❌ | ❌ | ❌ |
 
 ## 4. 音频后端
 
@@ -60,7 +60,7 @@
 | 合成双音源（440Hz 系统 / 660Hz 麦克风，可独立轨） | ✅ | 单测 + 引擎/CLI/soak；`audio_samples`、采样计数 PTS 单测 |
 | 麦克风（Linux ALSA `libasound.so.2` 动态加载，S16LE） | 🟡 仅 Linux 编译；本机无 `/dev/snd`，未能实机采集验证；macOS 返回 `AUDIO_UNAVAILABLE`（Windows 走 WASAPI） | `tests/robustness.rs` 仅覆盖无设备/安全路径；真实采集未验证 |
 | 系统音频（Linux PulseAudio/PipeWire monitor） | ❌ | 返回 `AUDIO_UNAVAILABLE` |
-| Windows WASAPI（系统回环 + 默认麦克风，PCM S16LE in MKV） | 🟡 纯 COM FFI 已实现并通过 `windows-latest` 编译与格式解码单测；CI runner 无真实音频端点，实际声卡采集未验证；仅默认端点，不支持指定设备 | `src/audio/wasapi.rs` 3 项解码单测；GUI/CLI 音频路径依赖真实设备实测 |
+| Windows WASAPI（系统回环 + 默认麦克风，多声道掩码下混 stereo/mono，PCM S16LE in MKV） | 🟡 纯 COM FFI 已实现并通过交叉编译与格式/5.1/7.1 下混单测；CI runner 无真实音频端点，实际声卡采集未验证；仅默认端点，不支持指定设备 | `src/audio/wasapi.rs` 解码与下混单测；GUI/CLI 音频路径依赖真实设备实测 |
 | macOS ScreenCaptureKit audio | ❌ | 未实现；macOS 麦克风/系统音频请求返回 `AUDIO_UNAVAILABLE` |
 | 重采样/通道转换/混音/削波 | ✅ | 单元 + 随机属性测试 |
 | NLMS AEC | 🟡 合成回声延迟场景单测衰减 >10dB；无真实声学/设备验证 | `audio::pcm::tests::aec_reduces_delayed_echo_energy` |

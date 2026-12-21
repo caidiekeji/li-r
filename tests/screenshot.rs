@@ -43,6 +43,7 @@ fn saves_png_jpeg_and_bmp_with_valid_container_headers() {
     let options = ScreenshotOptions {
         timeout: MediaDuration::from_secs(5),
         jpeg_quality: 85,
+        font_path: None,
     };
 
     let png_path = dir.join("shot.png");
@@ -93,6 +94,7 @@ fn rejects_unsupported_extension_and_bad_options() {
         &ScreenshotOptions {
             timeout: MediaDuration::from_secs(5),
             jpeg_quality: 0,
+            font_path: None,
         },
     )
     .unwrap_err();

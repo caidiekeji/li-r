@@ -343,6 +343,7 @@ pub struct H264Encoder {
     chroma_h: usize,
     fps: u32,
     bitrate_bps: u32,
+    rate_debt_bits: i64,
     keyframe_interval_ns: u64,
     sps: Vec<u8>,
     pps: Vec<u8>,
@@ -351,6 +352,8 @@ pub struct H264Encoder {
     cur_y: Vec<u8>,
     cur_u: Vec<u8>,
     cur_v: Vec<u8>,
+    // Previous source luma, used for scene-cut detection independent of coding loss.
+    prev_src_y: Vec<u8>,
     // Reconstructed reference frame in padded planar YUV.
     // Reconstructed current frame (also prediction scratch before residual coding).
     rec_y: Vec<u8>,
@@ -391,6 +394,7 @@ impl H264Encoder {
             chroma_h: 0,
             fps: 30,
             bitrate_bps: 8_000_000,
+            rate_debt_bits: 0,
             keyframe_interval_ns: 2_000_000_000,
             sps: Vec::new(),
             pps: Vec::new(),
@@ -398,6 +402,7 @@ impl H264Encoder {
             cur_y: Vec::new(),
             cur_u: Vec::new(),
             cur_v: Vec::new(),
+            prev_src_y: Vec::new(),
             rec_y: Vec::new(),
             rec_u: Vec::new(),
             rec_v: Vec::new(),
@@ -438,8 +443,9 @@ impl H264Encoder {
             }
         };
         // Abrupt scene changes (e.g. switching windows) must not be predicted from the old
-        // scene: a P-frame at capped QP leaves long-lived block/ghost artifacts. Promote a
-        // large, widespread luma change to an IDR so the new scene starts clean.
+        // scene: a P-frame at capped QP leaves long-lived block/ghost artifacts. Compare the
+        // current source against the previous *source* (not the possibly rate-capped
+        // reconstruction, which would otherwise trigger a self-reinforcing IDR loop).
         let scene_cut = self.started && !self.force_keyframe && self.is_scene_cut();
         let is_keyframe = self.force_keyframe || !self.started || interval_elapsed || scene_cut;
         self.force_keyframe = false;
@@ -450,6 +456,7 @@ impl H264Encoder {
         } else {
             self.encode_p(frame.pts)?
         };
+        self.prev_src_y.copy_from_slice(&self.cur_y);
         self.frame_index += 1;
         Ok(vec![packet])
     }
@@ -466,7 +473,7 @@ impl H264Encoder {
         for y in (0..h).step_by(step) {
             let row = y * self.padded_w;
             for x in (0..w).step_by(step) {
-                let d = (self.cur_y[row + x] as i32 - self.ref_y[row + x] as i32).abs();
+                let d = (self.cur_y[row + x] as i32 - self.prev_src_y[row + x] as i32).abs();
                 if d > 24 {
                     changed += 1;
                 }
@@ -904,6 +911,7 @@ impl H264Encoder {
         let rbsp = w.finish();
         let nal = make_nal(0x65, &rbsp);
         let data = avcc_nalus(&[nal])?;
+        self.update_rate_debt((data.len() as i64) * 8);
         // Reconstructed frame becomes the reference for subsequent P frames.
         self.ref_y.copy_from_slice(&self.rec_y);
         self.ref_u.copy_from_slice(&self.rec_u);
@@ -922,6 +930,24 @@ impl H264Encoder {
             data,
             sequence: self.sequence - 1,
         })
+    }
+
+    fn target_frame_bits(&self) -> i64 {
+        (self.bitrate_bps as i64 / self.fps.max(1) as i64).max(1)
+    }
+
+    /// Update the token-bucket debt after a frame: positive means we have spare budget,
+    /// negative means an oversized keyframe must be repaid by subsequent P frames.
+    fn update_rate_debt(&mut self, actual_bits: i64) {
+        let target = self.target_frame_bits();
+        self.rate_debt_bits =
+            (self.rate_debt_bits + target - actual_bits).clamp(-target * 8, target * 2);
+    }
+
+    /// Bit budget available to the current frame given accumulated debt.
+    fn frame_budget_bits(&self) -> i64 {
+        let target = self.target_frame_bits();
+        (target + self.rate_debt_bits).clamp((target / 2).max(256), target * 2)
     }
 
     fn encode_p(&mut self, pts: MediaTime) -> Result<EncodedPacket> {
@@ -949,6 +975,17 @@ impl H264Encoder {
 
         let mut skip_run: u32 = 0;
         let mut cand: Vec<(i32, i32)> = Vec::with_capacity(3);
+        let target_bits = self.target_frame_bits();
+        // At low QP allow a modest overshoot so a short clip or a complex P frame keeps
+        // visual detail; once QP feedback climbs, enforce the nominal per-frame budget.
+        let frame_budget_bits = if self.qp <= 32 {
+            target_bits * 2
+        } else if self.qp <= 45 {
+            target_bits * 5 / 4
+        } else {
+            self.frame_budget_bits()
+        };
+        let mut force_skip = false;
         for mb_y in 0..self.mb_h as usize {
             for mb_x in 0..self.mb_w as usize {
                 let luma_base = mb_y * 16 * pw + mb_x * 16;
@@ -965,6 +1002,17 @@ impl H264Encoder {
                 // Predicted MV (quarter-pel units); stored MVs are always integer-luma
                 // multiples of 4, so the median predictor is integer-pixel as well.
                 let pred_mv_q = mv_predictor(&self.mvs, self.mb_w as usize, mb_x, mb_y);
+                if force_skip {
+                    // Hard rate cap: once this frame has spent its bit budget, remaining
+                    // macroblocks are coded as P_Skip (copy reference at the derived MV).
+                    let smv = (pred_mv_q.0 / 4, pred_mv_q.1 / 4);
+                    predict_luma(&self.ref_y, &mut self.rec_y, pw, x, y, smv.0, smv.1);
+                    predict_chroma(&self.ref_u, &mut self.rec_u, cw, cx, cy, smv.0, smv.1);
+                    predict_chroma(&self.ref_v, &mut self.rec_v, cw, cx, cy, smv.0, smv.1);
+                    self.mvs[idx] = pred_mv_q;
+                    skip_run += 1;
+                    continue;
+                }
                 let pred_mv = (pred_mv_q.0 / 4, pred_mv_q.1 / 4);
                 // Multi-scale integer-pixel motion search around the median predictor,
                 // the temporal predictor and zero.
@@ -1150,6 +1198,12 @@ impl H264Encoder {
                     w.write_ue(0); // coded_block_pattern codeNum for inter CBP 0
                 }
                 self.mvs[idx] = chosen_q;
+                // Hard cap only near max QP: at lower QP the normal QP feedback should
+                // handle bitrate without throwing away visually important residual detail.
+                // Leave room for the final skip_run code of remaining macroblocks.
+                if w.bit_len() as i64 >= frame_budget_bits - 64 {
+                    force_skip = true;
+                }
             }
         }
         if skip_run > 0 {
@@ -1170,6 +1224,7 @@ impl H264Encoder {
 
         // Bitrate feedback for the next frame: converge rapidly when a frame overshoots
         // the per-frame budget, then fine-tune around the target.
+        self.update_rate_debt((data.len() as i64) * 8);
         let target_bits = self.bitrate_bps as f64 / self.fps as f64;
         let actual_bits = (data.len() as f64) * 8.0;
         let ratio = actual_bits / target_bits.max(1.0);
@@ -1505,16 +1560,37 @@ fn predict_luma(
     mv_x: i32,
     mv_y: i32,
 ) {
-    let rx = (x as i32 + mv_x) as usize;
-    let ry = (y as i32 + mv_y) as usize;
+    let raw_x = x as i32 + mv_x;
+    let raw_y = y as i32 + mv_y;
+    let height = reference.len() / width;
+    if raw_x >= 0 && raw_y >= 0 && (raw_x as usize) + 16 <= width && (raw_y as usize) + 16 <= height
+    {
+        let rx = raw_x as usize;
+        let ry = raw_y as usize;
+        for row in 0..16 {
+            let src = &reference[(ry + row) * width + rx..(ry + row) * width + rx + 16];
+            dst[(y + row) * width + x..(y + row) * width + x + 16].copy_from_slice(src);
+        }
+        return;
+    }
+    // P_Skip can derive motion vectors pointing outside the picture; H.264 motion
+    // compensation pads edge samples instead of reading out of bounds.
+    let max_x = width.saturating_sub(1) as i32;
+    let max_y = height.saturating_sub(1) as i32;
     for row in 0..16 {
-        let src = &reference[(ry + row) * width + rx..(ry + row) * width + rx + 16];
-        dst[(y + row) * width + x..(y + row) * width + x + 16].copy_from_slice(src);
+        for col in 0..16 {
+            let sx = (raw_x + col as i32).clamp(0, max_x) as usize;
+            let sy = (raw_y + row as i32).clamp(0, max_y) as usize;
+            dst[(y + row) * width + x + col] = reference[sy * width + sx];
+        }
     }
 }
 
 fn chroma_sample(reference: &[u8], width: usize, x: i32, y: i32) -> i32 {
-    reference[y as usize * width + x as usize] as i32
+    let height = (reference.len() / width.max(1)).max(1);
+    let sx = x.clamp(0, width.saturating_sub(1) as i32) as usize;
+    let sy = y.clamp(0, height.saturating_sub(1) as i32) as usize;
+    reference[sy * width + sx] as i32
 }
 
 /// Chroma prediction for one macroblock. Luma vectors are integer-pixel; in 4:2:0 an odd
@@ -1667,10 +1743,12 @@ impl VideoEncoder for H264Encoder {
         self.chroma_h = self.padded_h / 2;
         self.fps = config.fps;
         self.bitrate_bps = config.bitrate_bps.max(100_000);
+        self.rate_debt_bits = 0;
         self.keyframe_interval_ns = config.keyframe_interval.as_nanos();
         let luma_cols = mb_w as usize * 4;
         let chroma_cols = mb_w as usize * 2;
         self.cur_y = vec![0; self.padded_w * self.padded_h];
+        self.prev_src_y = vec![0; self.padded_w * self.padded_h];
         self.cur_u = vec![0; self.chroma_w * self.chroma_h];
         self.cur_v = vec![0; self.chroma_w * self.chroma_h];
         self.rec_y = vec![0; self.padded_w * self.padded_h];

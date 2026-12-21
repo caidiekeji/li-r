@@ -2,6 +2,23 @@
 
 本文件记录 rsre 的公共 API 与可观察行为变化。格式参考 Keep a Changelog，版本遵循 SemVer（当前为 0.y，破坏性变更前会在此说明）。
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- Windows 采集补齐（仍为 GDI，未引入 DXGI/WGC）：`EnumDisplayMonitors`/`GetMonitorInfoW` 枚举多显示器并主屏优先排序，`open` 支持 `PrimaryDisplay`/`Display{id}`/`Region` 按虚拟桌面或指定显示器校验，`Window` 使用完整窗口矩形；显示器拓扑变化检测返回 `DeviceLost`；窗口采集优先 `PrintWindow(PW_RENDERFULLCONTENT)`，失败回退 `PrintWindow(0)`/`BitBlt`；`CursorMode::Visible` 通过 `GetCursorInfo`/`GetIconInfo`/`DrawIconEx` 合成软件光标。
+- WASAPI 多声道下混：解析 `WAVEFORMATEXTENSIBLE.channel_mask`（非扩展格式给默认掩码），按 FL/FR/FC/LFE/BL/BR/SL/SR 权重以 f32 下混到 stereo/mono；修复单声道增益；新增 5.1/7.1 单元测试（Windows cfg）。
+- ALSA 非阻塞采集：`snd_pcm_open` 使用 `SND_PCM_NONBLOCK`，`readi` 返回 `-EAGAIN` 时返回 `Ok(None)`，避免静音/挂起时阻塞导致 stop 超时遗留线程。
+- 中文标注文字：新增 `src/unicode_font.rs`；Linux/macOS 通过 `dlopen/dlsym` 动态加载系统 FreeType 2（无第三方 crate；`RSRE_FONT_PATH` 或 `--font PATH` 指定字体），Windows 使用 Win32 GDI 系统字体（Microsoft YaHei UI/SimSun）；缺字、彩色 emoji、缺库/缺字体显式返回 `InvalidConfig`；`ScreenshotOptions` 新增 `font_path: Option<String>`（不再实现 `Copy`），CLI 新增 `--font PATH`。
+- H.264 码率约束：新增帧目标预算、码率债务与高 QP 跳宏块；场景切换检测改为比较相邻源帧；运动补偿 MV/色度采样越界 clamp 修复 `P_Skip` 越界 panic。
+- 文档：新增 `docs/REVIEW-RESPONSE-2026-12.md` 逐项回应外部评审；README/安全许可/用户指南/兼容矩阵/Windows 说明/PRD 核对同步更新。
+- CI：Linux 安装 `fonts-wqy-zenhei` 并运行中文标注冒烟；Windows 运行 GDI 中文标注冒烟。
+
+### Changed
+
+- H.264 60 帧 8 Mbps 高熵合成基准（2 vCPU VM）：1080p 70.34 fps、1440p 32.82 fps、4K 22.42 fps，三档平均码率均 8.00 Mbps（修复前 42.13/22.24/182.55 Mbps）。高熵内容下通过跳过残差宏块满足预算，画质取舍如实披露，真实桌面画质未验证。
+- 版本号 `0.3.0` → `0.4.0`。
+
 ## [0.3.0] - 2026-12-22
 
 ### Added
