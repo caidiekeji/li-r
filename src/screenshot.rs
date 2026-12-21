@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::annotate::{render_annotations, Annotation};
 use crate::capture::create_capture;
 #[cfg(windows)]
 use crate::config::CaptureSource;
@@ -46,18 +47,20 @@ pub struct ScreenshotSummary {
     pub format: ImageFormat,
     pub bytes_written: usize,
     pub pts_ms: u64,
+    pub annotations: usize,
 }
 
 impl ScreenshotSummary {
     pub fn to_json(&self) -> String {
         format!(
-            "{{\"path\":{},\"width\":{},\"height\":{},\"format\":{},\"bytes_written\":{},\"pts_ms\":{}}}",
+            "{{\"path\":{},\"width\":{},\"height\":{},\"format\":{},\"bytes_written\":{},\"pts_ms\":{},\"annotations\":{}}}",
             json_string(&self.path.to_string_lossy()),
             self.width,
             self.height,
             json_string(self.format.name()),
             self.bytes_written,
-            self.pts_ms
+            self.pts_ms,
+            self.annotations
         )
     }
 }
@@ -141,6 +144,16 @@ pub fn save_screenshot(
     output: &Path,
     options: &ScreenshotOptions,
 ) -> Result<ScreenshotSummary> {
+    save_annotated_screenshot(config, output, options, &[])
+}
+
+/// Capture one frame, rasterize `annotations` in order, and save the result.
+pub fn save_annotated_screenshot(
+    config: &EngineConfig,
+    output: &Path,
+    options: &ScreenshotOptions,
+    annotations: &[Annotation],
+) -> Result<ScreenshotSummary> {
     if !(1..=100).contains(&options.jpeg_quality) {
         return Err(RsreError::config("JPEG quality must be in 1..=100"));
     }
@@ -154,10 +167,18 @@ pub fn save_screenshot(
             ),
         )
     })?;
+    for op in annotations {
+        op.validate()?;
+    }
     let shot = capture_screenshot(config, options.timeout)?;
-    let width = shot.image.width();
-    let height = shot.image.height();
-    let (format, bytes_written) = shot.image.save(output, options.jpeg_quality)?;
+    let image = if annotations.is_empty() {
+        shot.image
+    } else {
+        render_annotations(&shot.image, annotations)?
+    };
+    let width = image.width();
+    let height = image.height();
+    let (format, bytes_written) = image.save(output, options.jpeg_quality)?;
     debug_assert_eq!(expected_format, format);
     Ok(ScreenshotSummary {
         path: output.to_path_buf(),
@@ -166,6 +187,7 @@ pub fn save_screenshot(
         format,
         bytes_written,
         pts_ms: shot.pts.as_millis(),
+        annotations: annotations.len(),
     })
 }
 

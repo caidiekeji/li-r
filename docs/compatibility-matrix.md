@@ -50,7 +50,8 @@
 | 设备丢失/权限撤销故障注入 | — | ✅ `DeviceLostAt`/`PermissionRevokedAt` | ❌ |
 | 热插拔自动恢复/动态重建编码器 | ❌ | ❌ | ❌ |
 | 单帧截屏（PNG/JPEG/BMP 自研编码） | ✅ `rsre screenshot`（X11 真实主屏 1920×1080 PNG + 合成源三格式）；CLI/C/Python 均已冒烟 | ✅ 三格式与 PIL 解码校验（BMP 与 PNG 逐像素一致） | 🟡 Windows：GDI + GUI 按钮 + CI `--smoke-screenshot` 冒烟；macOS：合成源截屏可运行，原生 ScreenCaptureKit 未实现 |
-| 截图编辑（标注/文字/马赛克/裁剪）与滚动长截图/OCR/历史管理 | ❌ | ❌ | ❌ |
+| 截图标注引擎（几何/箭头/ASCII 文字/序号/马赛克/高亮/遮盖） | ✅ `src/annotate.rs`；`rsre annotate` + C ABI + Python；单元/集成测试与 CI 冒烟 | ✅ 合成源标注输出 PIL 解码校验 | ✅ 同一 Rust 核心随三平台构建；Windows/macOS CI 运行 `rsre annotate` 冒烟 |
+| 交互式标注 GUI、裁剪/贴纸/图层重排、滚动长截图/OCR/历史管理 | ❌ | ❌ | ❌ |
 
 ## 4. 音频后端
 

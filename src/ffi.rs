@@ -22,6 +22,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use crate::annotate::Annotation;
 use crate::config::{
     AudioCodec, AudioConfig, AudioMode, CaptureSource, ContainerFormat, CursorMode,
     EncoderPreference, EngineConfig, LogLevel, Mp4Mode, OverflowPolicy, SegmentConfig, VideoCodec,
@@ -30,7 +31,7 @@ use crate::config::{
 use crate::engine::{Engine, EngineState, RecordingSummary};
 use crate::error::ErrorCode;
 use crate::frame::Rect;
-use crate::screenshot::{save_screenshot, ScreenshotOptions};
+use crate::screenshot::{save_annotated_screenshot, ScreenshotOptions};
 use crate::time::MediaDuration;
 
 const EVENT_QUEUE_CAPACITY: usize = 4096;
@@ -749,17 +750,12 @@ pub extern "C" fn rsre_engine_export_diagnostics(
     .unwrap_or(-1)
 }
 
-/// Capture and save one screenshot (PNG/JPEG/BMP selected by `output_path` extension).
-///
-/// `timeout_ms` 0 uses the 5000 ms default (allowed 1..=60000).
-/// `jpeg_quality` 0 uses the 90 default (allowed 1..=100).
-/// Returns 0 or a positive ErrorCode; on success `rsre_screenshot_last_summary_json` holds the result.
-#[no_mangle]
-pub extern "C" fn rsre_screenshot(
+fn screenshot_common(
     cfg: *const RsreConfig,
     output_path: *const c_char,
     timeout_ms: u32,
     jpeg_quality: i32,
+    annotations: &[Annotation],
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
         if cfg.is_null() {
@@ -812,7 +808,7 @@ pub extern "C" fn rsre_screenshot(
             timeout,
             jpeg_quality: quality as u8,
         };
-        match save_screenshot(&engine_cfg, &path, &options) {
+        match save_annotated_screenshot(&engine_cfg, &path, &options, annotations) {
             Ok(summary) => {
                 let sanitized: String = summary
                     .to_json()
@@ -832,6 +828,78 @@ pub extern "C" fn rsre_screenshot(
         }
     }))
     .unwrap_or(-1)
+}
+
+/// Capture and save one screenshot (PNG/JPEG/BMP selected by `output_path` extension).
+///
+/// `timeout_ms` 0 uses the 5000 ms default (allowed 1..=60000).
+/// `jpeg_quality` 0 uses the 90 default (allowed 1..=100).
+/// Returns 0 or a positive ErrorCode; on success `rsre_screenshot_last_summary_json` holds the result.
+#[no_mangle]
+pub extern "C" fn rsre_screenshot(
+    cfg: *const RsreConfig,
+    output_path: *const c_char,
+    timeout_ms: u32,
+    jpeg_quality: i32,
+) -> i32 {
+    screenshot_common(cfg, output_path, timeout_ms, jpeg_quality, &[])
+}
+
+/// Capture one screenshot and rasterize `ops_text` (one annotation per line, same syntax as the
+/// CLI `--op` value) before saving. Returns 0 or a positive ErrorCode; summary JSON is stored in
+/// the same thread-local slot as `rsre_screenshot`.
+#[no_mangle]
+pub extern "C" fn rsre_annotate_screenshot(
+    cfg: *const RsreConfig,
+    output_path: *const c_char,
+    timeout_ms: u32,
+    jpeg_quality: i32,
+    ops_text: *const c_char,
+) -> i32 {
+    if ops_text.is_null() {
+        set_last_error(ErrorCode::InvalidConfig.number() as i32, "ops_text is NULL");
+        return ErrorCode::InvalidConfig.number() as i32;
+    }
+    let text = match catch_unwind(AssertUnwindSafe(|| {
+        unsafe { std::ffi::CStr::from_ptr(ops_text) }
+            .to_str()
+            .map(str::to_owned)
+    })) {
+        Ok(Ok(text)) => text,
+        Ok(Err(_)) => {
+            set_last_error(
+                ErrorCode::InvalidConfig.number() as i32,
+                "ops_text must be valid UTF-8",
+            );
+            return ErrorCode::InvalidConfig.number() as i32;
+        }
+        Err(_) => return -1,
+    };
+    let mut annotations = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        match Annotation::parse(line) {
+            Ok(op) => annotations.push(op),
+            Err(e) => {
+                set_last_error(
+                    ErrorCode::InvalidConfig.number() as i32,
+                    &format!("annotation line {}: {e}", index + 1),
+                );
+                return ErrorCode::InvalidConfig.number() as i32;
+            }
+        }
+    }
+    if annotations.is_empty() {
+        set_last_error(
+            ErrorCode::InvalidConfig.number() as i32,
+            "ops_text must contain at least one annotation",
+        );
+        return ErrorCode::InvalidConfig.number() as i32;
+    }
+    screenshot_common(cfg, output_path, timeout_ms, jpeg_quality, &annotations)
 }
 
 /// Write the JSON summary of the last successful `rsre_screenshot` on this thread (`{}` before

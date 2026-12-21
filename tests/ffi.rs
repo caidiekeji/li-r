@@ -189,3 +189,61 @@ fn ffi_screenshot_writes_png_and_reports_errors() {
     assert_eq!(rsre_screenshot(&cfg, bad_c.as_ptr(), 5000, 0), 1000);
     assert_eq!(rsre_last_error_code(), 1000);
 }
+
+#[test]
+fn ffi_annotated_screenshot_accepts_multiline_ops() {
+    let dir = std::env::temp_dir().join(format!("rsre_ffi_annot_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut cfg = unsafe {
+        let mut c: RsreConfig = std::mem::zeroed();
+        assert_eq!(rsre_config_init(&mut c), 0);
+        c
+    };
+    cfg.capture_kind = 1;
+    cfg.width = 96;
+    cfg.height = 64;
+    cfg.cursor = 1;
+
+    let out = dir.join("annot.png");
+    let out_c = CString::new(out.to_string_lossy().as_bytes()).unwrap();
+    let ops = CString::new("rect:8,8,30,20,#FF0000,2,false\nredact:50,20,20,16,#000000").unwrap();
+    assert_eq!(
+        rsre_annotate_screenshot(&cfg, ptr::null(), 0, 0, ops.as_ptr()),
+        1000
+    );
+    assert_eq!(
+        rsre_annotate_screenshot(&cfg, out_c.as_ptr(), 0, 0, ptr::null()),
+        1000
+    );
+    assert_eq!(
+        rsre_annotate_screenshot(
+            &cfg,
+            out_c.as_ptr(),
+            0,
+            0,
+            CString::new("bogus:1").unwrap().as_ptr()
+        ),
+        1000
+    );
+    assert_eq!(
+        rsre_annotate_screenshot(
+            &cfg,
+            out_c.as_ptr(),
+            0,
+            0,
+            CString::new("\n \n").unwrap().as_ptr()
+        ),
+        1000
+    );
+    assert_eq!(
+        rsre_annotate_screenshot(&cfg, out_c.as_ptr(), 5000, 0, ops.as_ptr()),
+        0
+    );
+    assert!(out.exists());
+    let mut summary = vec![0 as c_char; 512];
+    let n = rsre_screenshot_last_summary_json(summary.as_mut_ptr(), summary.len());
+    assert!(n > 0);
+    let text = read_buf(&summary);
+    assert!(text.contains("\"annotations\":2"), "{text}");
+}

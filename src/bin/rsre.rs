@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use rsre::annotate::Annotation;
 use rsre::capture::{list_displays, list_windows};
 use rsre::config::{
     json_string, AudioCodec, AudioMode, CaptureSource, ContainerFormat, CursorMode, EngineConfig,
@@ -10,7 +11,7 @@ use rsre::config::{
 };
 use rsre::engine::{Engine, EngineState};
 use rsre::frame::Rect;
-use rsre::screenshot::{save_screenshot, ScreenshotOptions};
+use rsre::screenshot::{save_annotated_screenshot, ScreenshotOptions};
 use rsre::telemetry::Event;
 use rsre::time::MediaDuration;
 
@@ -57,6 +58,27 @@ RECORD OPTIONS:\n\
       --diagnostics DIR        Auto-export diagnostics bundle on stop\n\
       --duration SECONDS       Stop automatically after this wall-clock duration\n\
       --duration-ms N          Stop automatically after N milliseconds\n\
+\n\
+SCREENSHOT / ANNOTATE OPTIONS:\n\
+  -o, --output PATH            Output image (.png, .jpg/.jpeg or .bmp; default screenshot.png)\n\
+      --source SPEC            Same source spec as record (default primary)\n\
+      --display NAME           X11 display, e.g. :99\n\
+      --cursor visible|hidden  Cursor compositing (default visible)\n\
+      --timeout-ms N           First-frame timeout in milliseconds 1..=60000 (default 5000)\n\
+      --jpeg-quality N         JPEG quality 1..=100 (default 90)\n\
+      --op SPEC                Add an annotation (repeatable; see ANNOTATION OPS)\n\
+\n\
+ANNOTATION OPS (pixel coordinates, top-left origin, rendered in command order):\n\
+  rect:x,y,w,h[,color[,thickness[,filled]]]\n\
+  ellipse:x,y,w,h[,color[,thickness[,filled]]]\n\
+  line:x1,y1,x2,y2[,color[,thickness]]\n\
+  arrow:x1,y1,x2,y2[,color[,thickness]]\n\
+  text:x,y,scale,color,text...\n\
+  number:x,y,radius,color,label\n\
+  mosaic:x,y,w,h,block\n\
+  highlight:x,y,w,h,color,alpha\n\
+  redact:x,y,w,h,color\n\
+  color is #RRGGBB, RRGGBB or red|orange|yellow|green|blue|white|black\n\
 \n\
 SIGNALS (Unix): SIGINT/SIGTERM stop, SIGUSR1 toggle pause/resume, SIGUSR2 resume.\n"
 }
@@ -520,7 +542,7 @@ mod signals {
     }
 }
 
-fn screenshot(args: Vec<String>) -> i32 {
+fn screenshot_command(args: Vec<String>, require_annotation: bool) -> i32 {
     let mut reader = ArgReader::new(args);
     let mut cfg = EngineConfig::default();
     let mut output = PathBuf::from("screenshot.png");
@@ -528,6 +550,7 @@ fn screenshot(args: Vec<String>) -> i32 {
     let mut jpeg_quality: u8 = 90;
     let mut source_set = false;
     let mut cursor_set = false;
+    let mut annotations: Vec<Annotation> = Vec::new();
     while let Some(arg) = reader.next() {
         let mut need = |flag: &str| reader.value(flag);
         let parsed: Result<(), String> = (|| {
@@ -561,6 +584,10 @@ fn screenshot(args: Vec<String>) -> i32 {
                         .parse()
                         .map_err(|_| "invalid --jpeg-quality".to_owned())?
                 }
+                "--op" | "--annotate" => {
+                    let spec = need(&arg)?;
+                    annotations.push(Annotation::parse(&spec).map_err(|e| e.to_string())?);
+                }
                 other => return Err(format!("unknown screenshot option '{other}'")),
             }
             Ok(())
@@ -569,6 +596,10 @@ fn screenshot(args: Vec<String>) -> i32 {
             eprintln!("error: {e}\n\n{}", usage());
             return 2;
         }
+    }
+    if require_annotation && annotations.is_empty() {
+        eprintln!("error: annotate requires at least one --op SPEC");
+        return 2;
     }
     if !source_set {
         cfg.capture = CaptureSource::PrimaryDisplay;
@@ -580,7 +611,7 @@ fn screenshot(args: Vec<String>) -> i32 {
         timeout,
         jpeg_quality,
     };
-    match save_screenshot(&cfg, &output, &options) {
+    match save_annotated_screenshot(&cfg, &output, &options, &annotations) {
         Ok(summary) => {
             println!("{}", summary.to_json());
             0
@@ -770,7 +801,8 @@ fn main() {
     let command = args.remove(0);
     let code = match command.as_str() {
         "record" => record(args),
-        "screenshot" => screenshot(args),
+        "screenshot" => screenshot_command(args, false),
+        "annotate" => screenshot_command(args, true),
         "displays" => displays(args),
         "windows" => windows(args),
         "capabilities" => capabilities(),

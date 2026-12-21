@@ -68,6 +68,9 @@ jobs:
           .\target\release\rsre.exe screenshot --source synthetic:320x180 --cursor hidden --output smoke_shot.jpg
           if (-not (Test-Path smoke_shot.jpg)) { throw "smoke_shot.jpg was not created" }
           if ((Get-Item smoke_shot.jpg).Length -le 0) { throw "smoke_shot.jpg is empty" }
+          .\target\release\rsre.exe annotate --source synthetic:320x180 --cursor hidden --op "rect:10,10,80,40,#FF3B30,4,false" --op "text:16,60,2,#FFFFFF,RSRE" --output smoke_annot.png
+          if (-not (Test-Path smoke_annot.png)) { throw "smoke_annot.png was not created" }
+          if ((Get-Item smoke_annot.png).Length -le 0) { throw "smoke_annot.png is empty" }
           $guiVersion = & .\target\release\rsre-gui.exe --version
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --version failed" }
           $guiSmoke = & .\target\release\rsre-gui.exe --smoke
@@ -123,6 +126,8 @@ jobs:
           test -s smoke.png
           ./target/release/rsre screenshot --source synthetic:320x180 --cursor hidden --output smoke.jpg
           test -s smoke.jpg
+          ./target/release/rsre annotate --source synthetic:320x180 --cursor hidden --op "rect:10,10,80,40,#FF3B30,4,false" --output smoke_annot.png
+          test -s smoke_annot.png
       - name: Upload macOS binaries
         uses: actions/upload-artifact@v7
         with:

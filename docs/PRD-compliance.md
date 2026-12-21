@@ -20,8 +20,9 @@
 
 | 能力 | 状态 | 证据 / 缺口 |
 |---|---|---|
-| 单帧截屏（主屏/区域/窗口/合成）与 PNG/JPEG/BMP 自研编码 | ✅ | `src/screenshot.rs`、`src/image/{mod,deflate,png,jpeg,bmp}.rs`；零第三方依赖；`rsre screenshot`、`rsre_screenshot` C ABI、Python `take_screenshot`、Windows GUI「截屏 PNG/JPEG/BMP」按钮；单元 9 + 集成 3 + FFI 1 项通过；PIL 解码校验 PNG/JPEG/BMP（BMP=PNG 逐像素一致，JPEG MAE 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG；Windows CI `--smoke-screenshot`。Windows GDI 区域要求偶数尺寸（后端 4:2:0 裁剪约束，已在截图入口显式拒绝奇数区域） |
-| 截图专业编辑与工作流（标注箭头/文字/马赛克/裁剪/贴图、滚动长截图、OCR、历史管理、分享、全局快捷键、托盘） | ❌ | 尚未实现；当前仅原始帧保存 |
+| 单帧截屏（主屏/区域/窗口/合成）与 PNG/JPEG/BMP 自研编码 | ✅ | `src/screenshot.rs`、`src/image/{mod,deflate,png,jpeg,bmp}.rs`；零第三方依赖；`rsre screenshot`、`rsre_screenshot` C ABI、Python `take_screenshot`、Windows GUI「截屏 PNG/JPEG/BMP」按钮；单元 9 + 集成 4 + FFI 2 项通过；PIL 解码校验 PNG/JPEG/BMP（BMP=PNG 逐像素一致，JPEG MAE 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG；Windows CI `--smoke-screenshot`。Windows GDI 区域要求偶数尺寸（后端 4:2:0 裁剪约束，已在截图入口显式拒绝奇数区域） |
+| 截图标注引擎（矩形/椭圆/直线/箭头/文字/序号/马赛克/高亮/遮盖） | ✅ 核心与 CLI/FFI | `src/annotate.rs` 零依赖光栅化与内置 ASCII 矢量字体；`rsre annotate --op`、`rsre_annotate_screenshot`（按行 ops）、Python `annotate_screenshot`、`AnnotationEditor` 撤销/重做；4 项单元 + 集成/FFI 测试；PIL 解码校验全原语示例；Linux/macOS/Windows CI 冒烟。非 ASCII 文本（中文/emoji）与交互式 GUI 标注画布未实现 |
+| 截图专业编辑与工作流（交互式标注 GUI、裁剪/贴纸/图层重排、滚动长截图、OCR、历史管理、分享、全局快捷键、托盘） | ❌ | 尚未实现；当前提供核心/命令行/API 标注与原始截图保存 |
 
 ## 7.1 捕获（CAP）
 

@@ -40,6 +40,7 @@ rsre.exe record --source primary --fps 20 --duration 10 --audio microphone --out
 rsre.exe screenshot --source primary --output shot.png
 rsre.exe screenshot --source region:0,0,640,360 --cursor hidden --jpeg-quality 90 --output region.jpg
 rsre.exe screenshot --source window:<id> --output window.bmp
+rsre.exe annotate --source primary --output annotated.png --op "rect:20,20,300,120,#FF3B30,4,false" --op "arrow:340,140,760,80,#FFCC00,6" --op "text:24,170,3,#FFFFFF,Hello RSRE!"
 rsre-gui.exe --help
 rsre-gui.exe --version
 
@@ -51,6 +52,7 @@ What works now
 - WASAPI shared-mode system loopback and default microphone capture (PCM S16LE in MKV).
 - Synthetic source and synthetic PCM audio for testing.
 - Screenshot capture (PNG/JPEG/BMP) through CLI, C ABI (rsre_screenshot) and GUI.
+- CLI/C/Python annotation pipeline (rect, ellipse, line, arrow, ASCII text, number, mosaic, highlight, redact) via `rsre annotate --op` / `rsre_annotate_screenshot`. The GUI screenshot button saves the raw capture; interactive annotation editing in the GUI is not implemented yet.
 
 Known limitations
 -----------------
@@ -61,6 +63,7 @@ Known limitations
 - No hardware cursor is composited into captured frames.
 - The GUI does not provide an on-screen region selection overlay; enter region coordinates manually.
 - The binaries are not code-signed, so Windows SmartScreen may ask for confirmation.
-- Screenshots are unannotated raw captures: no editor (arrows/text/mosaic), scrolling capture,
-  OCR, history manager or cloud sharing yet. Windows capture requires even region dimensions
+- The GUI screenshot button saves raw captures; annotations are available from the CLI/API for
+  now (no interactive GUI annotation canvas, non-ASCII text font, scrolling capture, OCR,
+  history manager or cloud sharing yet). Windows capture requires even region dimensions
   (GDI backend crops at most one edge pixel for 4:2:0-safe geometry; GUI validates this).

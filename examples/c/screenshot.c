@@ -3,11 +3,12 @@
  *   cc -std=c11 -Iinclude examples/c/screenshot.c -Ltarget/debug -lrsre \
  *      -Wl,-rpath,"$PWD/target/debug" -o rsre_screenshot_c
  * Run:
- *   ./rsre_screenshot_c /tmp/shot.png
+ *   ./rsre_screenshot_c /tmp/shot.png [rect:10,10,120,80,#FF3B30,4,false ...]
  */
 #define _DEFAULT_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "rsre.h"
 
@@ -26,7 +27,29 @@ int main(int argc, char **argv) {
     cfg.height = 180;
     cfg.cursor = RSRE_CURSOR_HIDDEN;
 
-    int32_t status = rsre_screenshot(&cfg, argv[1], 5000, 90);
+    /* Add annotations when additional arguments are provided (one spec per argument). */
+    int32_t status;
+    if (argc > 2) {
+        size_t total = 1;
+        for (int i = 2; i < argc; ++i) {
+            total += strlen(argv[i]) + 1;
+        }
+        char *ops = (char *)calloc(total, 1);
+        if (ops == NULL) {
+            fprintf(stderr, "out of memory\n");
+            return 1;
+        }
+        for (int i = 2; i < argc; ++i) {
+            if (i > 2) {
+                strncat(ops, "\n", total - strlen(ops) - 1);
+            }
+            strncat(ops, argv[i], total - strlen(ops) - 1);
+        }
+        status = rsre_annotate_screenshot(&cfg, argv[1], 5000, 90, ops);
+        free(ops);
+    } else {
+        status = rsre_screenshot(&cfg, argv[1], 5000, 90);
+    }
     if (status != RSRE_OK) {
         fprintf(stderr, "screenshot failed: %s (%d): %s\n", rsre_error_name(status),
                 status, rsre_last_error_message());

@@ -171,6 +171,10 @@ int32_t rsre_engine_export_diagnostics(rsre_engine *engine, const char *dir);
  * rsre_screenshot_last_summary_json (same -required buffer convention as other JSON getters). */
 int32_t rsre_screenshot(const rsre_config *cfg, const char *output_path, uint32_t timeout_ms,
                         int32_t jpeg_quality);
+/* Annotated screenshot: ops_text contains one annotation spec per line (rect:, arrow:, text:,
+ * number:, mosaic:, highlight:, redact:, ellipse:, line:), same syntax as CLI --op. */
+int32_t rsre_annotate_screenshot(const rsre_config *cfg, const char *output_path, uint32_t timeout_ms,
+                                 int32_t jpeg_quality, const char *ops_text);
 int64_t rsre_screenshot_last_summary_json(char *buf, size_t cap);
 
 int32_t rsre_last_error_code(void);

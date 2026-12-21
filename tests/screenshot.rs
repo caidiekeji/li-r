@@ -102,3 +102,48 @@ fn rejects_unsupported_extension_and_bad_options() {
     let err = capture_screenshot(&cfg, MediaDuration::from_secs(0)).unwrap_err();
     assert_eq!(err.code(), ErrorCode::InvalidConfig);
 }
+
+#[test]
+fn annotated_screenshot_applies_ops_in_order_and_reports_count() {
+    use rsre::annotate::Annotation;
+    use rsre::screenshot::save_annotated_screenshot;
+
+    let dir = temp_dir("annotated");
+    let cfg = synthetic_config(96, 64);
+    let options = ScreenshotOptions::default();
+    let base_path = dir.join("base.bmp");
+    save_screenshot(&cfg, &base_path, &options).unwrap();
+
+    let ops = vec![
+        Annotation::parse("redact:20,16,24,12,#112233").unwrap(),
+        Annotation::parse("rect:20,16,24,12,#FF0000,2,false").unwrap(),
+    ];
+    let annotated_path = dir.join("annotated.bmp");
+    let summary = save_annotated_screenshot(&cfg, &annotated_path, &options, &ops).unwrap();
+    assert_eq!(summary.annotations, 2);
+    assert!(summary.to_json().contains("\"annotations\":2"));
+
+    // 96x64 24-bit BMP has 288-byte rows (4-byte aligned); read pixel directly.
+    let pixel = |path: &PathBuf, x: usize, y: usize| -> [u8; 3] {
+        let bytes = fs::read(path).unwrap();
+        let off = 54 + ((63 - y) * 96 + x) * 3;
+        [bytes[off + 2], bytes[off + 1], bytes[off]]
+    };
+    assert_ne!(pixel(&base_path, 30, 22), [0x11, 0x22, 0x33]);
+    assert_eq!(pixel(&annotated_path, 30, 22), [0x11, 0x22, 0x33]);
+    // Border rectangle is drawn after the redaction and remains on top.
+    assert_eq!(pixel(&annotated_path, 20, 16), [0xFF, 0x00, 0x00]);
+
+    // Invalid annotation rejects before capture and does not create an output file.
+    let bad_path = dir.join("bad.png");
+    let bad = vec![Annotation::Text {
+        x: 0,
+        y: 0,
+        text: String::new(),
+        color: rsre::annotate::Color::rgb(255, 255, 255),
+        scale: 2,
+    }];
+    let err = save_annotated_screenshot(&cfg, &bad_path, &options, &bad).unwrap_err();
+    assert_eq!(err.code(), ErrorCode::InvalidConfig);
+    assert!(!bad_path.exists());
+}

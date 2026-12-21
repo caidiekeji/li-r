@@ -155,6 +155,14 @@ _lib.rsre_screenshot.argtypes = [
 _lib.rsre_screenshot.restype = ctypes.c_int32
 _lib.rsre_screenshot_last_summary_json.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
 _lib.rsre_screenshot_last_summary_json.restype = ctypes.c_int64
+_lib.rsre_annotate_screenshot.argtypes = [
+    ctypes.POINTER(RsreConfig),
+    ctypes.c_char_p,
+    ctypes.c_uint32,
+    ctypes.c_int32,
+    ctypes.c_char_p,
+]
+_lib.rsre_annotate_screenshot.restype = ctypes.c_int32
 
 
 def _raise_last_error(code: int | None = None):
@@ -337,6 +345,31 @@ def take_screenshot(
         )
     )
     return json.loads(text)
+
+
+def annotate_screenshot(
+    output: str,
+    ops: list[str],
+    config: RsreConfig | None = None,
+    timeout_ms: int = 5000,
+    jpeg_quality: int = 90,
+) -> dict:
+    """Capture one frame, apply CLI-style annotation specs in order, and save PNG/JPEG/BMP."""
+    if not ops:
+        raise ValueError("ops must contain at least one annotation spec")
+    cfg = config if config is not None else default_config()
+    text = "\n".join(ops).encode("utf-8")
+    status = _lib.rsre_annotate_screenshot(
+        ctypes.byref(cfg), os.fsencode(output), timeout_ms, jpeg_quality, text
+    )
+    if status != 0:
+        _raise_last_error(status if status > 0 else None)
+    payload = _read_string(
+        lambda buf, cap: _lib.rsre_screenshot_last_summary_json(
+            ctypes.cast(buf, ctypes.c_char_p) if buf is not None else None, cap
+        )
+    )
+    return json.loads(payload)
 
 
 def screenshot_synthetic(output: str, width: int = 320, height: int = 180) -> dict:

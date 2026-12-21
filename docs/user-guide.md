@@ -19,13 +19,16 @@ ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,si
 | 命令 | 作用 |
 |---|---|
 | `rsre record [OPTIONS]` | 录制到文件 |
-| `rsre screenshot [OPTIONS]` | 截取单帧并保存为 PNG / JPEG / BMP（格式按扩展名推断） |
+| `rsre screenshot [OPTIONS]` | 截取单帧并保存为 PNG / JPEG / BMP（格式按扩展名推断），可带 `--op` 标注 |
+| `rsre annotate [OPTIONS] --op SPEC...` | 截取单帧并渲染至少一个标注后保存 |
 | `rsre displays [--display :99]` | 列出 X11 显示器（id/名称/x/y/宽高/主屏/缩放/旋转） |
 | `rsre windows [--display :99]` | 列出带 `_NET_CLIENT_LIST` 的窗口（id/位置/尺寸/是否映射/标题） |
 | `rsre capabilities` | 输出 JSON：版本、编码器能力（codec/profile/hardware/implementation/最大尺寸/输入格式）、已实现与未实现列表 |
 | `rsre diagnose <DIR>` | 用默认配置导出诊断包（配置/日志/指标/系统信息） |
 
-`screenshot` 选项：`-o/--output PATH`（默认 `screenshot.png`，支持 `.png` / `.jpg` / `.jpeg` / `.bmp`）、`--source SPEC`（与 `record` 相同，默认 `primary`）、`--display NAME`、`--cursor visible|hidden`、`--timeout-ms N`（1..=60000，默认 5000）、`--jpeg-quality N`（1..=100，默认 90）。成功时 stdout 输出 JSON 摘要 `{"path":...,"width":...,"height":...,"format":"png|jpeg|bmp","bytes_written":...,"pts_ms":...}`。
+`screenshot` 选项：`-o/--output PATH`（默认 `screenshot.png`，支持 `.png` / `.jpg` / `.jpeg` / `.bmp`）、`--source SPEC`（与 `record` 相同，默认 `primary`）、`--display NAME`、`--cursor visible|hidden`、`--timeout-ms N`（1..=60000，默认 5000）、`--jpeg-quality N`（1..=100，默认 90）。成功时 stdout 输出 JSON 摘要 `{"path":...,"width":...,"height":...,"format":"png|jpeg|bmp","bytes_written":...,"pts_ms":...,"annotations":N}`。
+
+标注选项：`--op SPEC` 可重复（`rsre screenshot` 可选，`rsre annotate` 至少一个），按出现顺序渲染；坐标系为截图左上角原点、像素单位。支持格式：`rect:x,y,w,h[,color[,thickness[,filled]]]`、`ellipse:x,y,w,h[,color[,thickness[,filled]]]`、`line:x1,y1,x2,y2[,color[,thickness]]`、`arrow:x1,y1,x2,y2[,color[,thickness]]`、`text:x,y,scale,color,text...`、`number:x,y,radius,color,label`、`mosaic:x,y,w,h,block`、`highlight:x,y,w,h,color,alpha`、`redact:x,y,w,h,color`。颜色支持 `#RRGGBB`、`RRGGBB` 和 `red|orange|yellow|green|blue|white|black`。内置文字字体为 ASCII 矢量笔画字体，非 ASCII 字符会返回明确的 `InvalidConfig` 错误；标注引擎为纯自研实现，无第三方字体或图形库。
 
 `record` 主要选项（完整列表见 `--help`）：
 
@@ -93,7 +96,7 @@ fn main() -> rsre::Result<()> {
 
 - C：`#include "include/rsre.h"`；编译链接示例：
   `cc -std=c11 -Iinclude examples/c/record.c -Ltarget/debug -lrsre -Wl,-rpath,"$PWD/target/debug" -o rsre_record_c`
-  截屏示例：`examples/c/screenshot.c`（调用 `rsre_screenshot(&cfg, output, timeout_ms, jpeg_quality)`，成功后用 `rsre_screenshot_last_summary_json` 读取摘要）。
+  截屏示例：`examples/c/screenshot.c`（调用 `rsre_screenshot`；带额外参数时调用 `rsre_annotate_screenshot`，`ops_text` 每行一个标注规格；成功后用 `rsre_screenshot_last_summary_json` 读取摘要）。
   调用顺序：`rsre_config_init` → 填字段 → `rsre_engine_create` → `rsre_engine_start` → 轮询 `rsre_engine_poll_event` / `rsre_engine_metrics_json` → `rsre_engine_stop(&summary)` → `rsre_engine_destroy`。字符串函数缓冲区不足返回 `-required`，按该长度重试。
 - Python：`examples/python/rsre_ffi.py` 是完整 ctypes 绑定（也可 `from rsre_ffi import Engine, default_config, record_synthetic, take_screenshot, screenshot_synthetic`）；`RSRE_LIB` 可覆盖动态库路径，否则依次查 `target/{release,debug}/librsre.{so,dylib}` / `rsre.dll`。
 - FFI 状态码：`0` 成功；正数=ErrorCode；`-1` 参数/panic 级错误。`rsre_engine` 句柄内部加锁，可从多线程调用；事件队列上限 4096；`destroy` 后句柄不可再用。

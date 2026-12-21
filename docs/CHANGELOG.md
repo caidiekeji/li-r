@@ -2,6 +2,16 @@
 
 本文件记录 rsre 的公共 API 与可观察行为变化。格式参考 Keep a Changelog，版本遵循 SemVer（当前为 0.y，破坏性变更前会在此说明）。
 
+## [0.3.0] - 2026-12-22
+
+### Added
+
+- 完全自研截图标注引擎 `src/annotate.rs`（零第三方依赖）：矩形/椭圆（抗锯齿描边或填充）、直线/箭头（距离场抗锯齿 + 4×4 超采样三角箭头）、文字（内置 ASCII 矢量笔画字体，scale 1..=16）、序号圆标、马赛克（分块均值）、半透明高亮与纯色遮盖；所有绘制裁剪到图像边界，参数在渲染前完整校验，非 ASCII 文本与非法规格返回 `InvalidConfig`。
+- `AnnotationEditor` 文档模型（添加、线性撤销/重做、尺寸匹配校验）与 `render_annotations` / `Annotation::parse` 公共 Rust API。
+- 标注接入全部入口：CLI 新增 `rsre annotate`（要求至少一个 `--op`），`rsre screenshot` 也支持重复 `--op`；C ABI 新增 `rsre_annotate_screenshot`（按行解析 ops，复用线程局部摘要）；Python 新增 `annotate_screenshot`；`examples/c/screenshot.c` 支持追加标注参数；`save_annotated_screenshot` 纳入摘要 JSON 的 `annotations` 字段。
+- 标注测试：4 项单元测试 + 1 项集成测试 + 1 项 FFI 测试；Python/C/CLI 与 Windows/macOS CI 标注冒烟；PIL 解码验证全原语示例截图。
+- 文档：README、用户指南、PRD 附加能力、兼容矩阵、安全与许可、Windows 说明同步更新（如实标注：交互式 GUI 标注画布、中文/emoji 字体、裁剪/贴纸/图层重排、滚动长截图、OCR、历史管理仍未实现）。
+
 ## [0.2.0] - 2026-12-21
 
 ### Added

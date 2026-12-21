@@ -42,6 +42,9 @@ if command -v cc >/dev/null 2>&1; then
      -Wl,-rpath,"$ROOT/target/debug" -o target/rsre_screenshot_c
   target/rsre_screenshot_c "$ROOT/target/ci_c_shot.png" >/dev/null
   test -s "$ROOT/target/ci_c_shot.png"
+  target/rsre_screenshot_c "$ROOT/target/ci_c_annot.png" \
+    "rect:8,8,80,40,#FF3B30,4,false" "text:16,60,2,#FFFFFF,C demo" >/dev/null
+  test -s "$ROOT/target/ci_c_annot.png"
 fi
 if command -v python3 >/dev/null 2>&1; then
   python3 examples/python/rsre_ffi.py "$ROOT/target/ci_py.mkv" 0.4 >/dev/null
@@ -51,9 +54,23 @@ sys.path.insert(0, "examples/python")
 import rsre_ffi
 summary = rsre_ffi.screenshot_synthetic(sys.argv[1])
 assert summary["format"] == "jpeg" and summary["width"] == 320, summary
+cfg = rsre_ffi.default_config()
+cfg.capture_kind = rsre_ffi.CAPTURE_SYNTHETIC
+cfg.width, cfg.height = 160, 90
+cfg.cursor = rsre_ffi.CURSOR_HIDDEN
+annotated = rsre_ffi.annotate_screenshot(
+    sys.argv[1].replace(".jpg", "_annot.png"),
+    ["redact:10,10,40,20,#000000", "number:120,45,12,#007AFF,1"],
+    cfg,
+)
+assert annotated["annotations"] == 2 and annotated["format"] == "png", annotated
 PYEOF
 fi
 "$ROOT/target/release/rsre" screenshot --source synthetic:160x90 --cursor hidden \
   --timeout-ms 5000 --jpeg-quality 85 -o "$ROOT/target/ci_cli_shot.bmp" >/dev/null
 test -s "$ROOT/target/ci_cli_shot.bmp"
+"$ROOT/target/release/rsre" annotate --source synthetic:160x90 --cursor hidden \
+  --op "rect:8,8,80,40,#FF3B30,4,false" --op "text:16,60,2,#FFFFFF,RSRE annotate" \
+  -o "$ROOT/target/ci_cli_annot.png" >/dev/null
+test -s "$ROOT/target/ci_cli_annot.png"
 echo "CI_OK"
