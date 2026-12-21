@@ -1,3 +1,8 @@
 /target/
+/release-artifacts/
 __pycache__/
 *.pyc
+*.swp
+.DS_Store
+.env
+smoke*.mp4

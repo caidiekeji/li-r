@@ -31,7 +31,7 @@
 | 4001 | `ALREADY_STARTED` | 引擎 | 重复启动（按状态机返回 `InvalidState`/已启动语义） |
 | 4002 | `NOT_STARTED` | 引擎/捕获 | 未启动就调用采集/停止等（重复 stop 本身幂等，不返回该错误） |
 | 4003 | `STOP_TIMEOUT` | 引擎 | `stop()` 在 1.9s 预算内未等到全部线程结束；状态置 Error，`last_error` 记录，线程均在有限阻塞点等待后自行退出 |
-| 5000 | `AUDIO_UNAVAILABLE` | 音频 | 音频不可用：Linux 系统音频回环/PipeWire monitor 未实现；本机无 libasound 或无声卡设备；音频 disabled 却创建源 |
+| 5000 | `AUDIO_UNAVAILABLE` | 音频 | 音频不可用：Linux 系统音频回环/PipeWire monitor 或 macOS 音频未实现；Windows 指定音频设备不受支持或默认端点初始化失败；本机无 libasound/无声卡设备；音频 disabled 却创建源 |
 | 5001 | `AUDIO_FORMAT` | 音频 | 采样率/声道/采样格式不支持或 PCM 长度非法 |
 | 6000 | `INVALID_FRAME` | 帧 | 帧字段/stride/负载长度非法、旋转角度不是 0/90/180/270、编码器收到几何不匹配的帧 |
 | 7000 | `IO` | I/O | 通用文件 I/O 失败（目录不存在、权限不足等） |

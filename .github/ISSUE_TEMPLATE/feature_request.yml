@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an improvement or new capability for RSRE / Li-rp
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What problem are you trying to solve? Which platform and workflow are involved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the expected behavior or API. Keep the project's zero-third-party-dependency constraint in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / current limitations
+      description: Check docs/PRD-compliance.md and docs/compatibility-matrix.md first and mention any related known gaps.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and documentation before requesting this.
+          required: true

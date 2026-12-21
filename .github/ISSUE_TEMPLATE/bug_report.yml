@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a reproducible bug in RSRE / Li-rp
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please remove secrets, tokens, personal paths and private screen content from logs before posting.
+        For security issues, use the private advisory link in SECURITY.md instead of opening a public issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the source mode, FPS, container, audio mode and whether the issue is in the GUI or the recorded video.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: RSRE version / commit
+      description: Output of `rsre --version` or `rsre-gui.exe --version`, or the commit SHA.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS version/architecture, GPU/driver if relevant, how you built or installed it (release package or cargo).
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs / screenshots / video sample
+      description: Relevant output from `rsre capabilities`, logs, or a minimal sample. Remove private information first.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+        - label: I removed secrets, tokens and private data from this report.
+          required: true

@@ -14,9 +14,12 @@
 - GUI 重绘防闪烁：主窗口增加 `WS_CLIPCHILDREN`，子控件增加 `WS_CLIPSIBLINGS`，避免窗口失焦/恢复时父窗口背景擦除覆盖控件造成闪烁残影。
 - Windows 窗口源几何跟踪：每次取帧重新查询目标窗口矩形，窗口移动时跟随新位置；窗口最小化/关闭/移出主屏或尺寸变化时返回明确错误并提示停止重录，不再静默录制过期矩形。
 
+- 开源工程化：补充 `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、Issue/PR 模板、`.editorconfig` 与 Dependabot 配置；CI 新增严格 Clippy（Linux/Windows/macOS）、Rustdoc `-D warnings`、MSRV 1.80 检查与完整跨平台测试；修正 `Cargo.toml` 仓库元数据与多处过时文档/限制描述。
+- clippy 全量清理：修复手写循环/冗余实现/FFI C ABI 指针契约标注等告警，`cargo clippy --all-targets --all-features -- -D warnings` 在 Linux 与 Windows 目标通过。
+
 ### Changed
 
-- Windows 原生 GDI 捕获后端 `capture/windows.rs`（零第三方 crate，纯 Win32 FFI）：`GetDC` + `CreateDIBSection`(top-down 32bpp BGRA) + `BitBlt(SRCCOPY|CAPTUREBLT)`，支持主显示器、区域与主屏内顶层窗口矩形，`EnumWindows` 枚举窗口，DPI 感知，分辨率变化提示重启；不支持多显示器、硬件光标、DXGI/WGC 与 WASAPI 音频。
+- Windows 原生 GDI 捕获后端 `capture/windows.rs`（零第三方 crate，纯 Win32 FFI）：`GetDC` + `CreateDIBSection`(top-down 32bpp BGRA) + `BitBlt(SRCCOPY|CAPTUREBLT)`，支持主显示器、区域与主屏内顶层窗口矩形，`EnumWindows` 枚举窗口，DPI 感知，分辨率变化提示重启；不支持多显示器、硬件光标与 DXGI/WGC；音频由 WASAPI 仅默认端点支持（PCM S16LE/MKV）。
 - Windows 便携录制包：`scripts/windows/record-screen.bat`（双击录制主屏到 `rsre-recording.mp4`）与 `WINDOWS-README.txt`；GitHub Actions 的 `rsre-windows-x86_64` artifact 直接包含 `rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h` 与上述脚本。
 - 三平台 CI 完成并验证：run `50620303298`（commit `862b67a`）Ubuntu/Windows/macOS 全部 success；Windows 在 `windows-latest` 上真实执行 `rsre.exe displays` 与 `rsre.exe record --source primary`，非空 MP4 冒烟通过。
 
@@ -55,14 +58,14 @@
 - CLI `rsre`：`record`（合成/X11、分段、音频、faststart/fragmented、信号暂停恢复、定时停止、日志/诊断）、`displays`、`windows`、`capabilities`、`diagnose`、`--version`。
 - 基准 `rsre-bench`：1080p/1440p/4K 编码吞吐与延迟 JSON 输出（`--out`）。
 - C ABI（`feature = "ffi"`，默认开启）：`include/rsre.h`、`src/ffi.rs`；Python ctypes 绑定 `examples/python/rsre_ffi.py`；C 示例、桌面 GUI 示例、多显示器示例、分段示例。
-- 测试：单元 52、集成 engine 9 / ffi 3 / h264_ffmpeg 1 / mux_ffmpeg 3 / x11_capture 2 / properties 5 / robustness 4（共 79 项在本机通过）；脚本 `scripts/ci.sh`、`scripts/chaos_kill9.sh`、`scripts/soak_test.sh`。
+- 测试：单元 56、集成 engine 9 / ffi 3 / h264_ffmpeg 2 / mux_ffmpeg 3 / x11_capture 2 / properties 5 / robustness 4（共 84 项在本机通过）；脚本 `scripts/ci.sh`、`scripts/chaos_kill9.sh`、`scripts/soak_test.sh`。
 - 文档：`README.md`、`docs/architecture.md`、`docs/error-codes.md`、`docs/user-guide.md`、`docs/compatibility-matrix.md`、`docs/performance-report.md`、`docs/security-and-license.md`、`docs/PRD-compliance.md`；`reports/` 实测产物。
 
 ### Known Limitations（本版本明确未实现/未验证）
 
 - 平台：Windows（DXGI/WGC）、macOS（ScreenCaptureKit）、Linux Wayland（PipeWire Portal）捕获未实现；仅在 Ubuntu 22.04 x86_64 X11 验证。
 - 编码：HEVC/AV1、H.264 Main/High、硬件编码器（NVENC/VideoToolbox/VAAPI/QSV/AMF）、10-bit/HDR 编码、B 帧、GPU 零拷贝/降级阶梯、低延迟/ROI/多档位未实现；openh264/rav1e 第三方后端未引入（遵守零第三方依赖/自研约束）。
-- 容器/音频：WebM、AAC、Opus、MP4 音频、faststart >4GiB（co64）、Linux 系统音频回环（PulseAudio/PipeWire monitor）未实现；Windows/macOS 音频未实现。
+- 容器/音频：WebM、AAC、Opus、MP4 音频、Linux 系统音频回环（PulseAudio/PipeWire monitor）与 macOS 音频未实现；Windows WASAPI 已实现默认输出回环/默认麦克风（仅 PCM S16LE 且需 MKV，真实声卡采集未验证）。
 - 功能：真实热插拔恢复、权限撤销自动恢复、运行中分辨率/旋转变化安全重建编码器或分段（当前触发编码器错误并安全收尾）、真实 HDR 捕获未实现。
-- 性能/稳定性：1080p60/1440p60/4K60 未达实时（1080p 23.33 fps）；码率控制未达标（高熵合成图案 92–108 Mbps）；音画同步 P95 49.94ms 未达 <40ms；8 小时长稳未执行；三平台 CI、全兼容矩阵、独立安全评审未完成；MSRV 1.80 仅声明未实测；feature 裁剪仅 `ffi` 实际生效。
+- 性能/稳定性：1080p60/1440p60/4K60 未达实时（1080p 31.00 fps）；码率控制未达标（高熵合成图案 42.13/22.24/182.55 Mbps）；音画同步 P95 49.94ms 未达 <40ms；8 小时长稳未执行；三平台 CI 已运行但未覆盖真实硬件/全组合；独立安全评审未完成；MSRV 1.80 由 CI MSRV 任务验证。
 - 验证缺口：ALSA 实机采集、Tkinter GUI 运行（本机 Xvfb/Tk 自身崩溃）、VLC/mpv 等播放器人工验证、多显示器硬件、真实桌面压缩/性能。

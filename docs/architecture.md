@@ -56,7 +56,7 @@ AudioCapture(system/mic/synthetic) ──► 重采样/混音/NLMS AEC/PCM 打�
 
 - 规格：Baseline profile（constraint_set0/1）、8-bit 4:2:0、CAVLC、无 B 帧、按帧输出 Annex-B 转 AVCC（4 字节长度前缀）负载 + `avcC` extradata（profile 66、compat 0xC0、level 根据宏块数与 fps 选 31/32/40/42/51/52/62、`lengthSizeMinusOne=3`）。
 - 帧类型：关键帧为 IDR，全部宏块为 `I_Intra16x16`（9 种模式中按 SAD 在 V/H/DC 间选择 luma 帧内预测，色度在 DC/H/V 间选择；4×4 整数 DCT + luma DC 4×4 Hadamard + 量化/反量化 + CAVLC 残差编码，并本地重建参考帧）；P 帧使用 `P_L0_16x16`/`P_Skip`，每个宏块做多尺度整数像素运动搜索（16×16 SAD）与运动补偿（亮度整像素、色度半样本双线性插值），再对残差做变换/量化/CAVLC。去块滤波关闭。
-- 变换/量化/熵编码：4×4 整数 DCT、luma/色度 Hadamard DC、CAVLC（coeff_token/nC 表、level_prefix/suffix、total_zeros、run_before）、标准 zig-zag 扫描、反量化重建参考帧（编码器内部重建与 FFmpeg 解码逐字节一致），QP 反馈在 18..43 调整以近似目标码率。
+- 变换/量化/熵编码：4×4 整数 DCT、luma/色度 Hadamard DC、CAVLC（coeff_token/nC 表、level_prefix/suffix、total_zeros、run_before）、标准 zig-zag 扫描、反量化重建参考帧（编码器内部重建与 FFmpeg 解码逐字节一致），QP 反馈在 18..51 调整以近似目标码率。
 - 码流：Exp-Golomb、防竞争字节 `00 00 03`、SPS VUI（含 timing info）、PPS、IDR 时重发 SPS/PPS，首帧 `frame_num=0`、IDR 之后 `frame_num=1`。
 - 验证：`tests/h264_ffmpeg.rs` 与 `tests/mux_ffmpeg.rs`、`tests/engine_recording.rs` 用系统 FFmpeg 4.4.2 解码，均零错误；`h264_ffmpeg` 断言关键帧字节数小于原始帧一半、IDR 与 P 帧 luma/Cb/Cr MAE<8。已知限制：仅 Baseline、8-bit、无 B 帧/deblocking/子宏块划分；码率控制仍为简单 QP 反馈，合成高熵图案按媒体时长实测 22.24–182.55Mbps（目标 8Mbps）；编码吞吐未达实时（见性能报告）。
 

@@ -1,5 +1,11 @@
 # RSRE / Li-rp — 自研跨平台录屏引擎
 
+[![CI](https://github.com/caidiekeji/li-r/actions/workflows/ci.yml/badge.svg)](https://github.com/caidiekeji/li-r/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
+[![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](Cargo.toml)
+
+> **项目状态：v0.1.0 开发预览版（pre-1.0）**。核心引擎、CLI、C ABI 与 Windows GUI 可构建运行并通过三平台 CI；但本仓库尚未通过 PRD 的全部发布门禁（性能、真实硬件采集、长稳、独立安全评审等），详见下方“诚实声明”与 [docs/PRD-compliance.md](docs/PRD-compliance.md)。
+
 `rsre` 是代号 **Li-rp** 的录屏引擎参考实现：**核心库零第三方 crate 依赖**，采集（Linux X11 协议、Windows GDI/WASAPI）、帧归一化、有界背压路由、H.264 Baseline 编码器、PCM/重采样/混音/NLMS AEC、MP4/MKV 封装、多线程引擎、Windows 原生 Win32 GUI、CLI、C ABI 与 Python ctypes 绑定全部在本仓库内自行实现。
 
 > **诚实声明（请先读）**：本仓库是 PRD 的**部分实现**，不是“完整满足 PRD”。已实现并实测的能力见下表；未实现/未验证的能力（Windows DXGI/WGC/多屏/WASAPI 指定设备/真实音频硬件实录、macOS/Wayland 捕获、硬件编码、HEVC/AV1、AAC/Opus、WebM、HDR 实采、热插拔恢复、8 小时长稳等）在 [docs/PRD-compliance.md](docs/PRD-compliance.md) 中逐条如实标注。`openh264` / `rav1e` / `ffmpeg` 等第三方编解码后端**未使用**：H.264 编码、MP4/MKV 封装、H.264 解码验证逻辑均由本仓库自行实现（FFmpeg 4.4.2 仅在测试与脚本中充当外部解码/探测 oracle，不在引擎运行链路内）。
@@ -16,7 +22,7 @@ cargo test                         # X11 测试需要可用的 DISPLAY；无显�
 
 ### 跨平台构建与 GitHub Actions
 
-`.github/workflows/ci.yml` 在 `ubuntu-22.04`、`windows-latest`、`macos-latest` 上执行 release 构建、库单元测试与产物上传；Linux 运行完整 `scripts/ci.sh`（含 Xvfb、FFmpeg oracle 与特性裁剪矩阵），Windows 额外运行合成源录制、原生 GDI 主屏捕获、`rsre-gui.exe --smoke` 窗口构造冒烟与 `rsre-gui.exe --smoke-record` 隐藏 GUI 真实录制冒烟，并把 `rsre-gui.exe`、`rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h`、`start-recorder.bat`、`record-screen.bat`、`WINDOWS-README.txt` 打包为 `rsre-windows-x86_64` artifact，macOS 运行合成源录制冒烟。
+`.github/workflows/ci.yml` 在 `ubuntu-22.04`、`windows-latest`、`macos-latest` 上执行 release 构建、测试与产物上传；三平台均启用严格 Clippy，Linux 运行完整 `scripts/ci.sh`（含 fmt、Clippy、Rustdoc `-D warnings`、Xvfb、FFmpeg oracle 与特性裁剪矩阵），Windows 额外运行合成源录制、原生 GDI 主屏捕获、`rsre-gui.exe --smoke` 窗口构造冒烟与 `rsre-gui.exe --smoke-record` 隐藏 GUI 真实录制冒烟，并把 `rsre-gui.exe`、`rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h`、`start-recorder.bat`、`record-screen.bat`、`WINDOWS-README.txt` 打包为 `rsre-windows-x86_64` artifact，macOS 运行合成源录制冒烟；另有 MSRV 1.80 检查任务。标签 `v*` 触发 `.github/workflows/release.yml` 生成三平台预编译发布包。
 
 当前平台边界（如实说明）：
 - **Linux**：原生 X11 显示器/窗口/区域采集可用；ALSA 麦克风与系统音频状态见下。
@@ -127,6 +133,8 @@ DISPLAY=:99.0 ./target/release/rsre record --source region:0,0,640,360 --fps 20 
 ```
 Cargo.toml / Cargo.lock   零第三方依赖（Cargo.lock 只有 rsre 自身）
 LICENSE-MIT / LICENSE-APACHE   MIT 与 Apache-2.0 许可证全文
+CONTRIBUTING.md / CODE_OF_CONDUCT.md / SECURITY.md   贡献指南、行为准则、安全披露流程
+.github/                  CI/Release 工作流、Issue/PR 模板、Dependabot
 src/
   frame.rs time.rs config.rs error.rs telemetry.rs   公共契约、统一时钟、配置/校验、错误码、指标/事件/日志
   convert.rs normalizer.rs router.rs                 像素转换、归一化、背压路由
@@ -156,13 +164,18 @@ reports/                                             实测输出（基准 JSON�
 - [安全与许可证报告](docs/security-and-license.md)
 - [PRD 逐项核对](docs/PRD-compliance.md)
 - [CHANGELOG](docs/CHANGELOG.md)
-- Rust API：`cargo doc --no-deps --open`
+- [贡献指南](CONTRIBUTING.md)
+- [安全披露](SECURITY.md)
+- Rust API：`cargo doc --no-deps --all-features --open`
 
 ## 构建与测试
 
 ```bash
-cargo test                    # 单元 56 + 集成（engine 9、ffi 3、h264_ffmpeg 1、mux_ffmpeg 3、x11 2、properties 5、robustness 4）
-scripts/ci.sh                 # 本地 CI：fmt 检查（若可用）、debug 测试、release 构建、C/Python 冒烟
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+cargo test                    # 单元 56 + 集成 28（engine 9、ffi 3、h264_ffmpeg 2、mux_ffmpeg 3、x11 2、properties 5、robustness 4）
+scripts/ci.sh                 # 本地 CI：fmt、Clippy、Rustdoc、特性矩阵、debug 测试、release 构建、C/Python 冒烟
 scripts/chaos_kill9.sh 100    # 100 次 kill -9 后 ffmpeg 解码校验
 scripts/soak_test.sh 90       # 90 秒音视频 + 诊断包采样（非 8 小时门禁）
 ./target/release/rsre-bench --out reports/performance.json
@@ -171,4 +184,4 @@ python3 scripts/perf_gate.py reports/performance_baseline.json reports/performan
 
 ## 许可
 
-本仓库原创代码按 `MIT OR Apache-2.0` 双许可发布，全文见 [LICENSE-MIT](LICENSE-MIT) 与 [LICENSE-APACHE](LICENSE-APACHE)。详见 [安全与许可证报告](docs/security-and-license.md)。
+本仓库原创代码按 `MIT OR Apache-2.0` 双许可发布，全文见 [LICENSE-MIT](LICENSE-MIT) 与 [LICENSE-APACHE](LICENSE-APACHE)。详见 [安全与许可证报告](docs/security-and-license.md)。参与贡献前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下披露。

@@ -21,7 +21,8 @@
 |---|---|---|
 | 屏幕捕获（Linux X11） | 使用现有 `DISPLAY` 连接与 `~/.Xauthority` cookie；不提升权限、不安装守护进程、不修改系统配置 | X11 传统模型下任何能连接显示服务的客户端均可读取屏幕；无独立授权弹窗（X11 限制）。Wayland 的 Portal 权限流程**未实现** |
 | 麦克风 | 仅在 `--audio microphone/system+mic` 时通过 ALSA 打开默认/指定采集设备（`S16_LE`，由配置决定采样率/声道） | 不访问摄像头、定位、通讯录等无关资源；无设备时安全失败 |
-| 系统音频回环 | **未实现**（返回 `AudioUnavailable`） | 不请求额外权限 |
+| 系统音频回环 | Windows：WASAPI 共享模式默认输出端点回环已实现（需用户选择音频，仅默认端点）；Linux：**未实现**（返回 `AudioUnavailable`）；macOS：未实现 | Windows 不请求管理员权限；默认输出端点由系统音频服务管理；真实声卡采集未在 CI 验证 |
+| Windows 屏幕/窗口/麦克风 | GDI 主屏/区域/顶层窗口矩形采集；WASAPI 默认麦克风；不提升权限；仅在用户启动录制或枚举窗口时访问 | 窗口采集是主屏截图矩形，被遮挡时会抓到上层内容；无自动恢复；窗口最小化/关闭/尺寸变化时返回明确错误 |
 | 文件写入 | 仅写入用户指定的输出路径、分段路径、日志文件与诊断目录；faststart 临时文件同目录 `.rsre-mdat.tmp`（结束后清理/重命名逻辑见 `mp4.rs`） | 不做目录遍历或后台文件收集 |
 | 网络 | **无上传/遥测代码**；全仓库无 HTTP 客户端。唯一网络类型使用是 X11 连接：优先 Unix socket，`DISPLAY` 形如 `host:N` 时用 `TcpStream` 连接 X11 显示服务（本地协议，不是数据上传） | 遥测默认关闭且未实现启用开关 |
 | 权限拒绝/撤销 | 合成后端可注入 `PermissionRevokedAt` 触发 `PermissionDenied` 路径；X11 连接失败/断开映射为捕获错误 | 无自动恢复；安全失败并 finalize |
@@ -44,6 +45,9 @@
 | `src/audio/alsa.rs` | `extern "C"` 声明 `dlopen/dlsym/dlerror`；函数指针 `transmute` 为精确 ALSA 签名；`unsafe impl Send/Sync for AlsaApi`；`snd_pcm_*` 调用；`PcmHandle` 的 `Drop` 调 `snd_pcm_close`；`unsafe impl Send for PcmHandle` | 符号指针非空并核对；`AlsaApi` 初始化后不可变，各线程使用各自 `snd_pcm_t`；PCM 句柄独占并恰好关闭一次；缓冲区长度按 `frames * channels * 2` 校验后传入 |
 | `src/ffi.rs` | `CStr::from_ptr`、`Box::from_raw`、`&*cfg`、`out.write`、`copy_nonoverlapping`、`engine_ref` | 模块文档规定调用方契约（有效指针/生命周期/UTF-8 字符串）；`struct_size` 校验；所有 `extern "C"` 入口 `catch_unwind` 防 panic 跨边界；空指针检查返回错误；字符串写入前检查 `cap >= required` |
 | `src/bin/rsre.rs` | Unix `signal(2/15/10/12, handler)` | 处理器仅做 `AtomicBool/AtomicU32/AtomicU64` 的 lock-free 写，async-signal-safe；函数指针 ABI 匹配 `extern "C" fn(i32)` |
+| `src/capture/windows.rs` | Win32 GDI/User32 FFI：`GetDC`/`BitBlt`/`CreateDIBSection`、`EnumWindows`、`GetWindowRect`、`IsWindow`/`IsIconic` 等 | 仅调用系统已加载的 Win32 API，无动态 `LoadLibrary`；HWND 先经 `IsWindow` 校验；DIB/DC 在 Drop 中释放；尺寸偶数裁剪并检查错误返回 |
+| `src/audio/wasapi.rs` | COM/WASAPI FFI：`CoInitializeEx`/`CoUninitialize`、`IMMDeviceEnumerator`/`IAudioClient`/`IAudioCaptureClient` 虚表调用 | 每个采集实例独立初始化 COM；所有 COM 接口指针来自系统工厂并成对 Release；输入缓冲区在 `ReleaseBuffer` 前完成拷贝；格式与通道数先校验 |
+| `src/bin/rsre_gui.rs` | Win32 GUI FFI：`CreateWindowExW`、消息循环、控件与文件对话框、`ShellExecuteW` | 窗口/控件句柄为空时拒绝操作；字体/状态指针生命周期覆盖消息循环；后台录制线程通过通道通信并在关闭时停止保存；字符串使用 NUL 终止宽字符串 |
 
 潜在风险（如实披露）：
 - FFI 调用方若在 `rsre_engine_destroy` 后继续使用句柄、或传入无效非空指针，属于未定义行为（C ABI 固有限制；文档/头文件已声明）。
@@ -69,4 +73,4 @@
 - 未实现自动化测试覆盖 fuzzing（当前为确定性畸形输入测试，不是覆盖率引导 fuzzer）。
 - 未验证真实麦克风权限撤销/设备热插拔恢复路径；仅合成故障注入。
 - `rsre_engine_poll_event` 队列溢出静默丢弃最旧事件，未暴露丢弃计数。
-- `cargo doc` 未逐项审查所有公共项文档覆盖率（见 PRD 核对表）。
+- 公共项文档覆盖率未启用 `missing_docs` 门禁；`cargo doc --no-deps --all-features` 已通过严格告警检查（见 PRD 核对表）。
