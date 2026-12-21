@@ -63,7 +63,8 @@
 | Windows WASAPI（系统回环 + 默认麦克风，多声道掩码下混 stereo/mono，PCM S16LE in MKV） | 🟡 纯 COM FFI 已实现并通过交叉编译与格式/5.1/7.1 下混单测；CI runner 无真实音频端点，实际声卡采集未验证；仅默认端点，不支持指定设备 | `src/audio/wasapi.rs` 解码与下混单测；GUI/CLI 音频路径依赖真实设备实测 |
 | macOS ScreenCaptureKit audio | ❌ | 未实现；macOS 麦克风/系统音频请求返回 `AUDIO_UNAVAILABLE` |
 | 重采样/通道转换/混音/削波 | ✅ | 单元 + 随机属性测试 |
-| NLMS AEC | 🟡 合成回声延迟场景单测衰减 >10dB；无真实声学/设备验证 | `audio::pcm::tests::aec_reduces_delayed_echo_energy` |
+| 1024-tap 鲁棒 NLMS AEC | 🟡 48kHz/600 样本延迟收敛 >12dB，双讲近端语音保持；无真实声学/设备验证 | `audio::pcm::tests::aec_*` |
+| H.264 in-loop 去块滤波 | ✅ IDR/P 帧重建逐像素匹配 FFmpeg 解码 | `src/encode/h264.rs::deblocking_matches_ffmpeg_reconstruction` |
 | 设备丢失自动恢复 | ❌ | ALSA 读失败返回错误（安全失败），不自动重连 |
 
 ## 5. 工具链 / 架构 / 构建

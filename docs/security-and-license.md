@@ -6,11 +6,11 @@
 
 | 项目 | 审计结果 |
 |---|---|
-| 第三方 Rust crate | **无**。`Cargo.toml` 仅有 `[package]`、`[lib]`、`[[bin]]`、`[features]`、`[profile.*]`；`Cargo.lock` 仅含 `rsre 0.4.0`。无构建脚本 `build.rs`，无 proc-macro。 |
+| 第三方 Rust crate | **无**。`Cargo.toml` 仅有 `[package]`、`[lib]`、`[[bin]]`、`[features]`、`[profile.*]`；`Cargo.lock` 仅含 `rsre 0.5.0`。无构建脚本 `build.rs`，无 proc-macro。 |
 | 运行时动态库（release `rsre` / `librsre.so` 的 `ldd`） | `libc.so.6`、`libm.so.6`、`libgcc_s.so.1`、`linux-vdso.so.1`、动态链接器；均为系统/编译器运行库。 |
 | 运行期可选加载 | `audio::alsa` 在首次配置麦克风源时 `dlopen("libasound.so.2")` + `dlsym` 解析 ALSA 符号；库不存在时返回 `AudioUnavailable`。`unicode_font` 在 Linux/macOS 需要渲染非 ASCII 标注文字时 `dlopen("libfreetype.so.6" / "libfreetype.6.dylib")` 并解析 FreeType 2 符号；不随本项目分发 FreeType 二进制，库/字体缺失或字形缺失时显式返回 `InvalidConfig`。Windows 该路径改用系统 GDI（`gdi32/user32`），不依赖 FreeType。 |
 | 测试/脚本外部工具 | `ffmpeg` / `ffprobe` 4.4.2 仅作为测试 oracle 与脚本验证工具（`tests/h264_ffmpeg.rs`、`tests/mux_ffmpeg.rs`、`tests/engine_recording.rs`、`scripts/chaos_kill9.sh`、`scripts/soak_test.sh`），**不在引擎运行链路**；`cc` 用于编译 C 示例；`python3` 用于 FFI 示例。 |
-| 自研声明核对 | H.264 编码（`src/encode/*`）、MP4/MKV 封装（`src/mux/*`）、X11 协议客户端（`src/capture/x11.rs`）、ALSA 动态绑定（`src/audio/alsa.rs`）、重采样/混音/NLMS AEC（`src/audio/pcm.rs`）、标注光栅化（`src/annotate.rs`）、引擎/路由/时钟/遥测均为本仓库源码；未复制第三方源码，未链接/封装 OBS、FFmpeg、GStreamer、openh264、rav1e 或任何录屏引擎。H.264 实现参考公开标准码表/公式并可用 FFmpeg 交叉验证（源码中存在一处 `Matches FFmpeg's dequant4_coeff` 的标准去量化公式注释）；**商用前仍需法务对 H.264 专利池授权与 AI 生成代码来源/FFmpeg 相似性做独立核查，本项目未声称已通过**。非 ASCII 标注在 Linux/macOS 运行期调用系统 FreeType（FreeType License / GPLv2 双许可）与系统字体；若再分发时捆绑 FreeType 或字体文件，需附对应许可与版权声明。 |
+| 自研声明核对 | H.264 编码（`src/encode/*`）、MP4/MKV 封装（`src/mux/*`）、X11 协议客户端（`src/capture/x11.rs`）、ALSA 动态绑定（`src/audio/alsa.rs`）、重采样/混音/NLMS AEC（`src/audio/pcm.rs`）、标注光栅化（`src/annotate.rs`）、引擎/路由/时钟/遥测均为本仓库源码；未复制第三方源码，未链接/封装 OBS、FFmpeg、GStreamer、openh264、rav1e 或任何录屏引擎。H.264 实现参考公开标准码表/公式并可用 FFmpeg 交叉验证（源码中存在标准去量化公式的参考注释；H.264 去块滤波的 alpha/beta/tc0 规范码表与公开标准/FFmpeg 解码结果交叉核对，FFmpeg 仅用于测试 oracle 与公式核对，不参与构建或运行）；**商用前仍需法务对 H.264 专利池授权与 AI 生成代码来源/FFmpeg 相似性做独立核查，本项目未声称已通过**。非 ASCII 标注在 Linux/macOS 运行期调用系统 FreeType（FreeType License / GPLv2 双许可）与系统字体；若再分发时捆绑 FreeType 或字体文件，需附对应许可与版权声明。 |
 | 许可证 | 本仓库原创代码：`MIT OR Apache-2.0`（`Cargo.toml` `license` 字段）。无第三方许可证需要分发。 |
 
 **许可证文本**：仓库根目录已附带 `LICENSE-MIT` 与 `LICENSE-APACHE` 全文文件，与 `Cargo.toml` 声明一致。

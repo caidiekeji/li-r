@@ -13,7 +13,7 @@
 | WASAPI 只支持默认端点 | 属实 | 仍仅默认端点；未实现指定设备 | 仍为缺口 |
 | WASAPI 多声道只读前两声道，丢中置/环绕 | 属实 | 读取 `WAVEFORMATEXTENSIBLE.channel_mask`，按 FL/FR/FC/LFE/BL/BR/SL/SR 权重下混到 stereo/mono，修正单声道增益；新增 5.1/7.1 单测 | Windows 目标交叉编译通过；真实多声道端点未实测 |
 | ALSA 阻塞读导致 stop 超时/遗留线程 | 属实 | `snd_pcm_open(..., SND_PCM_NONBLOCK)`，`readi` 返回 `-EAGAIN` 时 `Ok(None)` 让采集循环让出 | 单元/集成通过；无 `/dev/snd` 实机未验证 |
-| AEC 仅简化 NLMS | 属实 | 未改；仍 128/256-tap NLMS，不宣称处理真实回声 | 仍为缺口 |
+| AEC 仅简化 NLMS | 属实 | 0.4.0 未改；已在 0.5.0 升级为 1024-tap 鲁棒 NLMS（仍未做真实声学验证） | 仍为缺口 |
 | H.264 高熵码率严重超标 | 属实 | 帧目标预算 + 码率债务 + 高 QP 跳宏块；场景切换改为比较相邻源帧，越界 MV/色度采样 clamp；修复 P_Skip 越界 panic | 60 帧 8 Mbps 高熵基准 1080p 70.34 fps / 1440p 32.82 fps / 4K 22.42 fps，三档 8.00 Mbps；FFmpeg 解码 MAE<8 与硬切 IDR 测试通过 |
 | H.264 Baseline/无去块/无 B 帧/无硬件编码 | 属实 | 未改变编码工具集；高熵下通过跳宏块保码率会牺牲残差，真实桌面文字/视频质量仍待评估 | 仍为缺口 |
 | 标注文字仅 ASCII，中文/emoji 报错 | 属实 | ASCII 保持内置矢量字体；非 ASCII 在 Linux/macOS 动态加载系统 FreeType 2（无 crate 依赖；可用 `RSRE_FONT_PATH`/`--font`），Windows 用 GDI（Microsoft YaHei UI/SimSun）；缺字、彩色 emoji、缺库/缺字体显式报错 | 本机 `cargo test --lib annotate::` 5 项通过；实测中文标注 PNG 渲染清晰；Windows CI 加中文冒烟 |
@@ -27,3 +27,10 @@
 - `cargo test --release`：Linux 104 项通过（单元 70 + 集成 34）；Windows 专属 WASAPI 新单测在交叉编译中通过，实际运行次数以 CI 为准。
 - `rsre-bench --resolutions 1920x1080@60,2560x1440@60,3840x2160@60 --frames 60 --bitrate-mbps 8`：8.00 / 8.00 / 8.00 Mbps；编码 70.34 / 32.82 / 22.42 fps。
 - 未在本机验证：Windows GDI 多屏/PrintWindow/光标/中文 GDI 运行时、WASAPI 真实声卡与多声道端点、ALSA 真实硬件、macOS FreeType 字体、真实桌面 1080p60 画质。
+
+## 0.5.0 追加补齐（2026-12-22）
+
+- H.264 in-loop 去块滤波已实现：IDR 与 P 帧按 8×8 边界强度执行规范滤波；单测 `deblocking_matches_ffmpeg_reconstruction` 验证重建帧与 FFmpeg 解码 yuv420p 逐像素 0 差异。
+- AEC 升级为每声道 1024-tap 鲁棒 NLMS（双讲步长抑制、预热窗、权重泄漏/限幅、滞后 8 样本块更新），引擎默认启用 1024 taps；48 kHz/600 样本延迟收敛与双讲测试通过。
+- 三档 60 帧 8 Mbps 高熵基准仍保持 8.00 Mbps，吞吐 90.50/43.20/29.42 fps。
+- 仍未补齐（不宣称商用门禁通过）：DXGI/WGC、窗口尺寸变化重建编码器、WASAPI 指定设备、AAC/MP4 音轨、B 帧/CABAC/硬件编码、交互式 GUI 标注/裁剪/贴纸/滚动长截图/OCR、真实硬件与真实桌面画质验证、2–8h 长稳、独立安全评审与法务许可核查。

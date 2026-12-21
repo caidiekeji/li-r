@@ -1,4 +1,4 @@
-//! Self-developed H.264 Baseline encoder (8-bit 4:2:0, CAVLC, no B-frames, deblocking off).
+//! Self-developed H.264 Baseline encoder (8-bit 4:2:0, CAVLC, no B-frames, normative in-loop deblocking).
 //!
 //! Keyframes use I_Intra16x16 prediction with the 4x4 integer DCT/Hadamard and CAVLC. P
 //! frames use multi-scale integer motion search, P_Skip and P_L0_16x16 luma/chroma motion
@@ -367,6 +367,8 @@ pub struct H264Encoder {
     mvs: Vec<(i32, i32)>,
     // Previous P frame's motion vectors, used as temporal motion candidates.
     prev_mvs: Vec<(i32, i32)>,
+    // Per-macroblock 4x4 luma non-zero flags for the current P frame (for deblocking bS).
+    mb_nz: Vec<[u8; 16]>,
     luma_tc: Vec<u8>,
     cb_tc: Vec<u8>,
     cr_tc: Vec<u8>,
@@ -411,6 +413,7 @@ impl H264Encoder {
             ref_v: Vec::new(),
             mvs: Vec::new(),
             prev_mvs: Vec::new(),
+            mb_nz: Vec::new(),
             luma_tc: Vec::new(),
             cb_tc: Vec::new(),
             cr_tc: Vec::new(),
@@ -694,7 +697,9 @@ impl H264Encoder {
         w.write_bit(0); // no_output_of_prior_pics_flag
         w.write_bit(0); // long_term_reference_flag
         w.write_se(qp - 26); // slice_qp_delta
-        w.write_ue(1); // disable_deblocking_filter_idc = 1
+        w.write_ue(0); // disable_deblocking_filter_idc = 0 (in-loop deblocking enabled)
+        w.write_se(0); // slice_alpha_c0_offset_div2
+        w.write_se(0); // slice_beta_offset_div2
 
         for mb_y in 0..mb_h {
             for mb_x in 0..mb_w {
@@ -908,6 +913,20 @@ impl H264Encoder {
             }
         }
 
+        // In-loop deblocking runs on the reconstructed IDR before it becomes the reference,
+        // matching conforming decoders bit-exactly (verified against FFmpeg in unit tests).
+        super::h264_deblock::filter_intra_frame(
+            &mut self.rec_y,
+            &mut self.rec_u,
+            &mut self.rec_v,
+            self.padded_w,
+            self.padded_h,
+            pw,
+            cw,
+            qp,
+            qp_c,
+        );
+
         let rbsp = w.finish();
         let nal = make_nal(0x65, &rbsp);
         let data = avcc_nalus(&[nal])?;
@@ -953,6 +972,9 @@ impl H264Encoder {
     fn encode_p(&mut self, pts: MediaTime) -> Result<EncodedPacket> {
         self.clear_tc();
         self.mvs.fill((0, 0));
+        for nz in &mut self.mb_nz {
+            nz.fill(0);
+        }
         let qp = self.qp;
         let qp_c = chroma_qp(qp);
         let pw = self.padded_w;
@@ -971,7 +993,9 @@ impl H264Encoder {
         w.write_bit(0); // ref_pic_list_modification_flag_l0
         w.write_bit(0); // adaptive_ref_pic_marking_mode_flag
         w.write_se(qp - 26); // slice_qp_delta
-        w.write_ue(1); // disable_deblocking_filter_idc = 1
+        w.write_ue(0); // disable_deblocking_filter_idc = 0 (in-loop deblocking enabled)
+        w.write_se(0); // slice_alpha_c0_offset_div2
+        w.write_se(0); // slice_beta_offset_div2
 
         let mut skip_run: u32 = 0;
         let mut cand: Vec<(i32, i32)> = Vec::with_capacity(3);
@@ -1133,6 +1157,9 @@ impl H264Encoder {
                     }
 
                     if nonzero {
+                        for b in 0..16usize {
+                            self.mb_nz[idx][b] = u8::from(luma_zz[b].iter().any(|&v| v != 0));
+                        }
                         // mb_skip_run precedes every non-skipped macroblock.
                         w.write_ue(skip_run);
                         skip_run = 0;
@@ -1209,6 +1236,20 @@ impl H264Encoder {
         if skip_run > 0 {
             w.write_ue(skip_run);
         }
+
+        super::h264_deblock::filter_inter_frame(
+            &mut self.rec_y,
+            &mut self.rec_u,
+            &mut self.rec_v,
+            self.padded_w,
+            self.padded_h,
+            pw,
+            cw,
+            qp,
+            qp_c,
+            &self.mb_nz,
+            &self.mvs,
+        );
 
         let rbsp = w.finish();
         let nal = make_nal(0x41, &rbsp);
@@ -1759,6 +1800,7 @@ impl VideoEncoder for H264Encoder {
         self.ref_v = vec![0; self.chroma_w * self.chroma_h];
         self.mvs = vec![(0, 0); mb_w as usize * mb_h as usize];
         self.prev_mvs = vec![(0, 0); mb_w as usize * mb_h as usize];
+        self.mb_nz = vec![[0u8; 16]; mb_w as usize * mb_h as usize];
         self.luma_tc = vec![0; luma_cols * mb_h as usize * 4];
         self.cb_tc = vec![0; chroma_cols * mb_h as usize * 2];
         self.cr_tc = vec![0; chroma_cols * mb_h as usize * 2];
@@ -1948,5 +1990,146 @@ mod tests {
         let p1 = encode_one(&mut enc, nv12_frame(64, 64, 112, 128, 33_333_333));
         assert!(!p1[0].keyframe);
         assert!(p1[0].data.len() > 16);
+    }
+
+    #[test]
+    fn deblocking_matches_ffmpeg_reconstruction() {
+        if std::process::Command::new("ffmpeg")
+            .arg("-version")
+            .output()
+            .is_err()
+        {
+            eprintln!("skipping: ffmpeg not available");
+            return;
+        }
+        let (w, h) = (128u32, 96u32);
+        let make_payload = |shift: i32, seed: usize| -> Vec<u8> {
+            let mut payload = vec![0u8; (w * h) as usize + (w * h / 2) as usize];
+            for y in 0..h as usize {
+                for x in 0..w as usize {
+                    let sx = (x as i32 + shift).rem_euclid(w as i32) as usize;
+                    payload[y * w as usize + x] = ((((sx * 7 + y * 5 + seed * 13) % 64) as i32
+                        + seed as i32 * 19)
+                        % 200
+                        + 40) as u8;
+                }
+            }
+            let uv_off = (w * h) as usize;
+            for y in 0..(h / 2) as usize {
+                for x in 0..(w / 2) as usize {
+                    let i = uv_off + y * w as usize + x * 2;
+                    payload[i] = ((((x * 3 + y * 5 + seed) % 48) + 100) % 256) as u8;
+                    payload[i + 1] = ((((x * 5 + y + seed * 3) % 48) + 110) % 256) as u8;
+                }
+            }
+            payload
+        };
+        let mut enc = H264Encoder::new();
+        enc.configure(&VideoEncoderConfig {
+            codec: VideoCodec::H264,
+            profile: VideoProfile::Baseline,
+            width: w,
+            height: h,
+            fps: 30,
+            bitrate_bps: 2_000_000,
+            keyframe_interval: MediaDuration::from_secs(2),
+            input_format: FrameFormat::Nv12,
+        })
+        .unwrap();
+        let mut stream = Vec::new();
+        for nal in [&enc.sps, &enc.pps] {
+            stream.extend_from_slice(&[0, 0, 0, 1]);
+            stream.extend_from_slice(nal);
+        }
+        let mut recons = Vec::new();
+        for (i, shift) in [(0usize, 0i32), (1usize, 1i32)].into_iter() {
+            let frame = NormalizedFrame {
+                pts: MediaTime::from_nanos(i as u64 * 33_333_333),
+                seq: 0,
+                width: w,
+                height: h,
+                stride: w as i32,
+                format: FrameFormat::Nv12,
+                dirty_rects: Vec::new(),
+                color_metadata: ColorMetadata::sdr_bt709(),
+                payload: FramePayload::Cpu(make_payload(shift, 0)),
+            };
+            let packets = encode_one(&mut enc, frame);
+            assert_eq!(packets.len(), 1);
+            assert_eq!(packets[0].keyframe, i == 0);
+            let data = &packets[0].data;
+            let mut pos = 0;
+            while pos + 4 <= data.len() {
+                let len =
+                    u32::from_be_bytes([data[pos], data[pos + 1], data[pos + 2], data[pos + 3]])
+                        as usize;
+                pos += 4;
+                stream.extend_from_slice(&[0, 0, 0, 1]);
+                stream.extend_from_slice(&data[pos..pos + len]);
+                pos += len;
+            }
+            recons.push((enc.rec_y.clone(), enc.rec_u.clone(), enc.rec_v.clone()));
+        }
+        let dir = std::env::temp_dir().join(format!("rsre_deblock_unit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("in.h264"), &stream).unwrap();
+        let out = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-i"])
+            .arg(dir.join("in.h264"))
+            .args(["-f", "rawvideo", "-pix_fmt", "yuv420p"])
+            .arg(dir.join("out.yuv"))
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(
+            String::from_utf8_lossy(&out.stderr).trim().is_empty(),
+            "ffmpeg reported decoding problems: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let decoded = std::fs::read(dir.join("out.yuv")).unwrap();
+        let pw = enc.padded_w;
+        let cw = enc.chroma_w;
+        let plane_y = (w * h) as usize;
+        let plane_c = plane_y / 4;
+        let frame_size = plane_y + 2 * plane_c;
+        assert_eq!(decoded.len(), frame_size * recons.len());
+        for (fi, (ry, ru, rv)) in recons.iter().enumerate() {
+            let base = fi * frame_size;
+            let mut diff_y = 0usize;
+            let mut max_y = 0i32;
+            for y in 0..h as usize {
+                for x in 0..w as usize {
+                    let d =
+                        (ry[y * pw + x] as i32 - decoded[base + y * w as usize + x] as i32).abs();
+                    if d != 0 {
+                        diff_y += 1;
+                        max_y = max_y.max(d);
+                    }
+                }
+            }
+            let mut diff_c = 0usize;
+            for y in 0..(h / 2) as usize {
+                for x in 0..(w / 2) as usize {
+                    let u = decoded[base + plane_y + y * (w as usize / 2) + x] as i32;
+                    let v = decoded[base + plane_y + plane_c + y * (w as usize / 2) + x] as i32;
+                    let du = (ru[y * cw + x] as i32 - u).abs();
+                    let dv = (rv[y * cw + x] as i32 - v).abs();
+                    if du != 0 || dv != 0 {
+                        diff_c += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                (diff_y, diff_c),
+                (0, 0),
+                "frame {fi}: encoder reconstruction differs from FFmpeg (max_y={max_y})"
+            );
+        }
+        let _ = dir;
     }
 }

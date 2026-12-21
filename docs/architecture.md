@@ -27,7 +27,7 @@ AudioCapture(system/mic/synthetic) ──► 重采样/混音/NLMS AEC/PCM 打�
 | `capture/x11.rs` | X11 采集后端 | 手写协议：连接（Unix socket 或 TCP）、`~/.Xauthority` MIT-MAGIC-COOKIE-1、Setup、InternAtom、QueryExtension、RandR 1.5 `GetMonitors`、GetGeometry、TranslateCoordinates、QueryPointer、GetProperty/GetAtomName、QueryTree、GetWindowAttributes、GetImage；软件 ARGB 光标合成；软件 tile 脏区比较；按 MediaClock 定时并跳过错过的节拍槽位 |
 | `capture/synthetic.rs` | 确定性合成源 | 渐变+移动条测试图；`next_due_ns` 节拍调度（暂停/降帧后不爆发）；可注入 `None`/`DeviceLostAt(n)`/`PermissionRevokedAt(n)` 故障用于契约测试 |
 | `encode/h264.rs` + `h264_cavlc.rs` + `bitstream.rs` | 自研 H.264 Baseline 编码器 | 见 §4 |
-| `audio/mod.rs` + `pcm.rs` + `synthetic.rs` + `alsa.rs` | 音频层 | `AudioCapture` 契约：`configure/start/capture_chunk/stop`；`AudioChunk`→PCM S16LE 包；通道转换、流式线性重采样（跨块保留一帧历史保证连续）、混音削波、NLMS AEC；ALSA 动态加载读取 S16LE 交错，XRUN 时 `snd_pcm_recover` |
+| `audio/mod.rs` + `pcm.rs` + `synthetic.rs` + `alsa.rs` | 音频层 | `AudioCapture` 契约：`configure/start/capture_chunk/stop`；`AudioChunk`→PCM S16LE 包；通道转换、流式线性重采样（跨块保留一帧历史保证连续）、混音削波、1024-tap/声道鲁棒 NLMS AEC（双讲步长抑制）；ALSA 动态加载读取 S16LE 交错，XRUN 时 `snd_pcm_recover` |
 | `mux/mp4.rs` + `mkv.rs` + `mod.rs` | 自研封装 | 见 §5 |
 | `engine.rs` | 多线程引擎 | 见 §3 |
 | `ffi.rs` + `include/rsre.h` | C ABI | 不透明 `rsre_engine*` 句柄（内部 `Mutex<Inner>` 串行化）；`rsre_config` 由 `rsre_config_init` 初始化并校验 `struct_size`；操作返回 0 或正 ErrorCode；数据函数按 `-required` 探测缓冲区；事件经有界轮询队列（4096 条，丢最旧）；所有 `extern "C"` 边界用 `catch_unwind` 防跨边界 unwind；last-error 为线程局部 |
@@ -55,10 +55,10 @@ AudioCapture(system/mic/synthetic) ──► 重采样/混音/NLMS AEC/PCM 打�
 ## 4. 自研 H.264 Baseline 编码器
 
 - 规格：Baseline profile（constraint_set0/1）、8-bit 4:2:0、CAVLC、无 B 帧、按帧输出 Annex-B 转 AVCC（4 字节长度前缀）负载 + `avcC` extradata（profile 66、compat 0xC0、level 根据宏块数与 fps 选 31/32/40/42/51/52/62、`lengthSizeMinusOne=3`）。
-- 帧类型：关键帧为 IDR，全部宏块为 `I_Intra16x16`（9 种模式中按 SAD 在 V/H/DC 间选择 luma 帧内预测，色度在 DC/H/V 间选择；4×4 整数 DCT + luma DC 4×4 Hadamard + 量化/反量化 + CAVLC 残差编码，并本地重建参考帧）；P 帧使用 `P_L0_16x16`/`P_Skip`，每个宏块做多尺度整数像素运动搜索（16×16 SAD）与运动补偿（亮度整像素、色度半样本双线性插值），再对残差做变换/量化/CAVLC。去块滤波关闭。
+- 帧类型：关键帧为 IDR，全部宏块为 `I_Intra16x16`（9 种模式中按 SAD 在 V/H/DC 间选择 luma 帧内预测，色度在 DC/H/V 间选择；4×4 整数 DCT + luma DC 4×4 Hadamard + 量化/反量化 + CAVLC 残差编码，并本地重建参考帧）；P 帧使用 `P_L0_16x16`/`P_Skip`，每个宏块做多尺度整数像素运动搜索（16×16 SAD）与运动补偿（亮度整像素、色度半样本双线性插值），再对残差做变换/量化/CAVLC；IDR 与 P 帧重建后执行 H.264 规范 in-loop 去块滤波（8×8 边界强度、alpha/beta/tc0 码表、luma/色度边滤波）。
 - 变换/量化/熵编码：4×4 整数 DCT、luma/色度 Hadamard DC、CAVLC（coeff_token/nC 表、level_prefix/suffix、total_zeros、run_before）、标准 zig-zag 扫描、反量化重建参考帧（编码器内部重建与 FFmpeg 解码逐字节一致），QP 反馈在 18..51 调整以近似目标码率。
 - 码流：Exp-Golomb、防竞争字节 `00 00 03`、SPS VUI（含 timing info）、PPS、IDR 时重发 SPS/PPS，首帧 `frame_num=0`、IDR 之后 `frame_num=1`。
-- 验证：`tests/h264_ffmpeg.rs` 与 `tests/mux_ffmpeg.rs`、`tests/engine_recording.rs` 用系统 FFmpeg 4.4.2 解码，均零错误；`h264_ffmpeg` 断言关键帧字节数小于原始帧一半、IDR 与 P 帧 luma/Cb/Cr MAE<8。已知限制：仅 Baseline、8-bit、无 B 帧/deblocking/子宏块划分；码率控制仍为简单 QP 反馈，合成高熵图案按媒体时长实测 22.24–182.55Mbps（目标 8Mbps）；编码吞吐未达实时（见性能报告）。
+- 验证：`tests/h264_ffmpeg.rs` 与 `tests/mux_ffmpeg.rs`、`tests/engine_recording.rs` 用系统 FFmpeg 4.4.2 解码，均零错误；`h264_ffmpeg` 断言关键帧字节数小于原始帧一半、IDR 与 P 帧 luma/Cb/Cr MAE<8；去块单测断言重建帧与 FFmpeg 解码 yuv420p 逐像素零差异。已知限制：仅 Baseline、8-bit、无 B 帧/子宏块划分；码率控制为帧级 QP 反馈+码率债务+高 QP 跳宏块，合成高熵 60 帧实测三档 8.00Mbps（真实桌面画质未评估）；4K60 编码吞吐未达实时（见性能报告）。
 
 ## 5. 自研封装器
 

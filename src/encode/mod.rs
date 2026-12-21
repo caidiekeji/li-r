@@ -6,6 +6,8 @@ pub mod bitstream;
 pub mod h264;
 #[cfg(feature = "h264")]
 pub mod h264_cavlc;
+#[cfg(feature = "h264")]
+pub(crate) mod h264_deblock;
 
 use crate::config::{EncoderPreference, VideoCodec, VideoProfile};
 use crate::error::{ErrorCode, Result, RsreError};

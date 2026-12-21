@@ -50,7 +50,7 @@ ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,si
 | `--interleave-ms N` | 200 | 音视频交错 hold-back（≤2000ms） |
 | `--audio off\|synthetic\|system\|microphone\|system+mic` | off | `system` 在 Linux 上会返回 `AUDIO_UNAVAILABLE`（回环未实现）；`microphone` 走 ALSA；音频**仅支持 MKV** |
 | `--sample-rate N` / `--channels N` | 48000 / 2 | 8k..=192k；1 或 2 声道 |
-| `--aec` | 关 | `system+mic` 时对麦克风做 NLMS 回声消除（合成双音源下可用，未做真实声学验证） |
+| `--aec` | 关 | `system+mic` 时对麦克风做 1024-tap/声道鲁棒 NLMS 回声消除（双讲步长抑制；合成回声路径单测通过，未做真实声学验证） |
 | `--separate-tracks` | 关 | 系统/麦克风写成两条独立 PCM 轨（track 2/3） |
 | `--system-gain F` / `--microphone-gain F` | 1.0 | 0.0..=4.0 |
 | `--segment-seconds S` / `--segment-bytes N` | 关 | 启用分段；边界为视频关键帧 |

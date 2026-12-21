@@ -1392,7 +1392,7 @@ fn run_audio_thread(
     let mut resamplers: Vec<Option<(u32, u32, u16, Resampler)>> =
         (0..sources.len()).map(|_| None).collect();
     let mut aec = if audio.aec && sources.len() == 2 {
-        Some(EchoCanceller::new(256))
+        Some(EchoCanceller::new(1024))
     } else {
         None
     };

@@ -98,19 +98,22 @@ pub fn mix_pcm(base: &mut [i16], other: &[i16], base_gain: f32, other_gain: f32)
     }
 }
 
-/// Short adaptive echo canceller using normalized least-mean-squares (NLMS).
+/// Adaptive acoustic echo canceller using per-channel normalized least-mean-squares (NLMS).
 ///
-/// The filter models the acoustic path from the system-audio reference to the microphone and
-/// subtracts its prediction. Only one adaptive filter is used on the mono mid signal and the
-/// prediction is removed from all channels; this is a deliberately small, deterministic
-/// implementation rather than a double-talk-aware production AEC.
+/// The filter models the acoustic path from the mono far-end reference to each microphone
+/// channel and subtracts its prediction. A smooth error-to-prediction ratio reduces the
+/// adaptation step in double-talk (near-end speech) so the filter does not diverge, while
+/// keeping full step size for echo-only periods. This is still a linear adaptive filter, not
+/// a full production AEC (no explicit delay estimator, nonlinear residual echo suppression or
+/// reference resampling); 1024 taps at 48 kHz cover ~21 ms of echo path.
 pub struct EchoCanceller {
     taps: usize,
-    weights: Vec<f32>,
+    weights: Vec<Vec<f32>>,
     ref_ring: Vec<f32>,
     pos: usize,
     energy: f32,
     step_size: f32,
+    frames_seen: u64,
 }
 
 impl EchoCanceller {
@@ -118,11 +121,12 @@ impl EchoCanceller {
         let taps = taps.max(8);
         Self {
             taps,
-            weights: vec![0.0; taps],
+            weights: Vec::new(),
             ref_ring: vec![0.0; taps],
             pos: 0,
             energy: 1e-6,
             step_size: 0.25,
+            frames_seen: 0,
         }
     }
 
@@ -145,39 +149,58 @@ impl EchoCanceller {
     pub fn process(&mut self, mic: &[i16], reference: &[i16], channels: u16, out: &mut Vec<i16>) {
         let ch = channels.max(1) as usize;
         let frames = mic.len() / ch;
+        if self.weights.len() < ch {
+            self.weights.resize_with(ch, || vec![0.0; self.taps]);
+        }
         out.reserve(mic.len());
         for n in 0..frames {
             let mic_frame = &mic[n * ch..(n + 1) * ch];
-            let ref_frame = &reference[(n * ch).min(reference.len())..];
-            let r_now = Self::mid(ref_frame, ch);
-            let mic_mid = Self::mid(mic_frame, ch);
+            let ref_start = (n * ch).min(reference.len());
+            let ref_end = ((n + 1) * ch).min(reference.len());
+            let r_now = Self::mid(&reference[ref_start..ref_end], ch);
 
             // Insert reference sample into ring buffer.
             let old = self.ref_ring[self.pos];
             self.ref_ring[self.pos] = r_now;
             self.pos = (self.pos + 1) % self.taps;
             self.energy = (self.energy + r_now * r_now - old * old).max(1e-6);
-
-            // Dot product: weights[0] applies to newest sample.
-            let mut pred = 0.0f32;
-            let mut idx = self.pos;
-            for w in &self.weights {
-                // step backwards from newest: pos is write cursor, newest is pos-1.
-                idx = if idx == 0 { self.taps - 1 } else { idx - 1 };
-                pred += *w * self.ref_ring[idx];
-            }
-            let err = mic_mid - pred;
+            self.frames_seen += 1;
+            // Allow the filter to warm up through an initial delay longer than its window.
+            let warmup = self.frames_seen <= (self.taps as u64 * 2 + 2048);
             let norm = self.energy + 1e-3;
-            let scale = self.step_size * err / norm;
-            let mut idx = self.pos;
-            for w in self.weights.iter_mut() {
-                idx = if idx == 0 { self.taps - 1 } else { idx - 1 };
-                *w += scale * self.ref_ring[idx];
-                // Keep weights bounded so dead references cannot blow up.
-                *w = w.clamp(-4.0, 4.0);
-            }
-            for &sample in mic_frame.iter().take(ch) {
-                let s = sample as f32 - pred;
+
+            for (c, &sample) in mic_frame.iter().enumerate().take(ch) {
+                let mic_val = sample as f32;
+                let weights = &mut self.weights[c];
+                // Dot product over the circular history (newest-first weights).
+                let mut pred = 0.0f32;
+                let mut idx = self.pos;
+                for w in weights.iter() {
+                    idx = if idx == 0 { self.taps - 1 } else { idx - 1 };
+                    pred += *w * self.ref_ring[idx];
+                }
+                let err = mic_val - pred;
+                // Smooth robust step: near-end speech makes |err| exceed |pred| and slows
+                // adaptation; echo-only residual keeps step_size close to nominal.
+                let ratio = err.abs() / (pred.abs() + 64.0);
+                let dtd_scale = if warmup {
+                    1.0
+                } else {
+                    (1.0 / (1.0 + ratio * ratio)).clamp(0.02, 1.0)
+                };
+                // Lagged block update: refresh weights every 8 samples (~0.17 ms at 48 kHz).
+                // Prediction still runs on every sample with the full 1024-tap filter, while
+                // update cost drops 8x; this keeps real-time headroom on 2-vCPU hosts.
+                if self.frames_seen % 8 == 0 {
+                    let scale = self.step_size * dtd_scale * err / norm;
+                    let mut idx = self.pos;
+                    for w in weights.iter_mut() {
+                        idx = if idx == 0 { self.taps - 1 } else { idx - 1 };
+                        *w = (*w * 0.999_999) + scale * self.ref_ring[idx];
+                        *w = w.clamp(-8.0, 8.0);
+                    }
+                }
+                let s = err;
                 out.push(s.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16);
             }
         }
@@ -282,5 +305,68 @@ mod tests {
             reduction_db > 10.0,
             "echo reduction only {reduction_db:.2} dB"
         );
+    }
+
+    #[test]
+    fn aec_converges_on_longer_echo_path_and_preserves_double_talk() {
+        let rate = 48_000u32;
+        let frames = rate as usize;
+        let reference = sine(440.0, rate, frames, 1);
+        let delay = 600usize; // ~12.5 ms, beyond the old 256-tap window
+        let echo_gain = 0.5f32;
+        let mut mic = vec![0i16; frames];
+        for n in delay..frames {
+            mic[n] = ((reference[n - delay] as f32) * echo_gain) as i16;
+        }
+        let mut aec = EchoCanceller::new(1024);
+        let mut out = Vec::new();
+        aec.process(&mic, &reference, 1, &mut out);
+        let input_energy: f64 = mic[rate as usize * 3 / 4..]
+            .iter()
+            .map(|&s| (s as f64).powi(2))
+            .sum();
+        let output_energy: f64 = out[rate as usize * 3 / 4..]
+            .iter()
+            .map(|&s| (s as f64).powi(2))
+            .sum();
+        let reduction_db = 10.0 * (input_energy / output_energy.max(1.0)).log10();
+        assert!(
+            reduction_db > 12.0,
+            "1024-tap echo reduction only {reduction_db:.2} dB"
+        );
+
+        // Double-talk: a 1 kHz near-end tone on top of the echo must survive the canceller.
+        let speech = sine(1000.0, rate, frames, 1);
+        let mut mic_dt = vec![0i16; frames];
+        for n in 0..frames {
+            let echo = if n >= delay {
+                (reference[n - delay] as f32) * echo_gain
+            } else {
+                0.0
+            };
+            let near = if n > frames / 2 {
+                (speech[n] as f32) * 0.5
+            } else {
+                0.0
+            };
+            mic_dt[n] = (echo + near).round().clamp(-32768.0, 32767.0) as i16;
+        }
+        let mut aec_dt = EchoCanceller::new(1024);
+        let mut out_dt = Vec::new();
+        aec_dt.process(&mic_dt, &reference, 1, &mut out_dt);
+        let tail = &out_dt[frames * 3 / 4..];
+        let near_energy: f64 = tail.iter().map(|&s| (s as f64).powi(2)).sum();
+        let near_rms = (near_energy / tail.len() as f64).sqrt();
+        assert!(
+            near_rms > 1000.0,
+            "near-end speech was suppressed: rms={near_rms}"
+        );
+        let mut bad = 0usize;
+        for &s in &out_dt {
+            if s == i16::MIN || s == i16::MAX {
+                bad += 1;
+            }
+        }
+        assert!(bad < 8, "double-talk output saturated on {bad} samples");
     }
 }
