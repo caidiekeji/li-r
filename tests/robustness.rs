@@ -235,14 +235,36 @@ fn muxer_configuration_and_packet_errors_are_explicit() {
 
 #[test]
 fn audio_unavailable_and_validator_fail_fast() {
-    // Linux system audio capture (loopback/monitor) is not implemented: explicit error, no panic.
+    // Platform behavior: Linux has no system loopback backend (explicit AUDIO_UNAVAILABLE);
+    // Windows uses WASAPI default endpoint if available; macOS has no native audio backend.
     let system_cfg = AudioConfig {
         mode: AudioMode::System,
         ..AudioConfig::default()
     };
-    let err = expect_err(create_audio_source(&system_cfg, "system"), "system audio");
-    assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
-    // Microphone goes through ALSA; on a box without a capture device configuration must fail
+    let system_result = create_audio_source(&system_cfg, "system");
+    #[cfg(target_os = "linux")]
+    {
+        let err = expect_err(system_result, "system audio");
+        assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
+    }
+    #[cfg(not(target_os = "linux"))]
+    match system_result {
+        Ok(source) => assert!(!source.name().is_empty()),
+        Err(e) => assert_eq!(e.code().name(), "AUDIO_UNAVAILABLE"),
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // WASAPI only supports the default endpoints in this build; an explicit non-empty
+        // device name must fail fast instead of silently recording the wrong endpoint.
+        let mut bad_cfg = system_cfg.clone();
+        bad_cfg.system_device = Some("rsre-test-unsupported-device".to_owned());
+        let err = expect_err(
+            create_audio_source(&bad_cfg, "system"),
+            "unsupported WASAPI endpoint",
+        );
+        assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
+    }
+    // Microphone goes through ALSA/WASAPI; without a capture device configuration must fail
     // cleanly (on a machine with a real microphone this may succeed, which is also fine).
     let mic_cfg = AudioConfig {
         mode: AudioMode::Microphone,
@@ -250,8 +272,8 @@ fn audio_unavailable_and_validator_fail_fast() {
     };
     match create_audio_source(&mic_cfg, "microphone") {
         Ok(source) => {
-            // A working ALSA configuration was created; exercise the capture trait contract.
-            assert_eq!(source.name(), "alsa-pcm");
+            // A working backend configuration was created; exercise the capture trait contract.
+            assert!(matches!(source.name(), "alsa-pcm" | "wasapi-microphone"));
             drop(source);
         }
         Err(e) => assert!(!e.to_string().is_empty()),
@@ -276,8 +298,16 @@ fn audio_unavailable_and_validator_fail_fast() {
     let engine = rsre::Engine::new(cfg);
     // Engine construction validates only config values; unsupported capability is reported at start.
     let mut engine = engine.unwrap();
-    let err = engine.start().unwrap_err();
-    assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
+    #[cfg(not(target_os = "windows"))]
+    {
+        let err = engine.start().unwrap_err();
+        assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // WASAPI may be available on this machine, so do not require start() to fail here.
+        let _ = &mut engine;
+    }
 
     let cfg = EngineConfig {
         capture: rsre::config::CaptureSource::Synthetic {

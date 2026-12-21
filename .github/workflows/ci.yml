@@ -46,6 +46,8 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Build release
         run: cargo build --release --all-targets
+      - name: Install FFmpeg oracle
+        run: choco install ffmpeg -y --no-progress
       - name: Run tests
         run: cargo test --release
       - name: Smoke-test CLI with synthetic and native capture
@@ -98,6 +100,8 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Build release
         run: cargo build --release --all-targets
+      - name: Install FFmpeg oracle
+        run: brew install ffmpeg
       - name: Run tests
         run: cargo test --release
       - name: Smoke-test CLI with synthetic capture
