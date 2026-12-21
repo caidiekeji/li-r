@@ -25,7 +25,7 @@ jobs:
       - name: Run CI
         run: bash scripts/ci.sh
       - name: Upload Linux binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rsre-linux-x86_64
           path: |
@@ -82,7 +82,7 @@ jobs:
           Copy-Item scripts/windows/WINDOWS-README.txt dist/
           Compress-Archive -Path dist\* -DestinationPath rsre-windows-portable.zip -Force
       - name: Upload Windows portable app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rsre-windows-x86_64
           path: dist/*
@@ -106,7 +106,7 @@ jobs:
           ./target/release/rsre record --source synthetic:320x180 --fps 10 --duration 1 --output smoke.mp4
           test -s smoke.mp4
       - name: Upload macOS binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rsre-macos
           path: |
