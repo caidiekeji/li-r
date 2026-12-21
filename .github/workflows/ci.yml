@@ -120,6 +120,6 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@1.80.0
+      - uses: dtolnay/rust-toolchain@1.120.0
       - name: Check MSRV 1.80
         run: cargo check --all-targets --all-features
