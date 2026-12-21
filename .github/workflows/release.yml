@@ -18,12 +18,21 @@ jobs:
             package_os: linux
           - os: windows-latest
             package_os: windows
-          - os: macos-latest
+          - os: macos-15
             package_os: macos
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install FFmpeg oracle (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg oracle (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - name: Install FFmpeg oracle (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
       - name: Build release
         run: cargo build --release --all-targets
       - name: Run tests
