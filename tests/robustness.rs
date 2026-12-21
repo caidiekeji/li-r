@@ -254,14 +254,19 @@ fn audio_unavailable_and_validator_fail_fast() {
     }
     #[cfg(target_os = "windows")]
     {
-        // WASAPI only supports the default endpoints in this build; an explicit non-empty
-        // device name must fail fast instead of silently recording the wrong endpoint.
+        // An unknown explicit endpoint must fail fast at start() instead of silently
+        // falling back to the default device.
+        use rsre::audio::AudioCapture as _;
         let mut bad_cfg = system_cfg.clone();
         bad_cfg.system_device = Some("rsre-test-unsupported-device".to_owned());
-        let err = expect_err(
-            create_audio_source(&bad_cfg, "system"),
-            "unsupported WASAPI endpoint",
-        );
+        let mut source = create_audio_source(&bad_cfg, "system").unwrap();
+        let capture_cfg = rsre::audio::AudioCaptureConfig {
+            sample_rate: 48_000,
+            channels: 2,
+            device: bad_cfg.system_device.clone(),
+        };
+        source.configure(&capture_cfg).unwrap();
+        let err = expect_err(source.start(), "unknown WASAPI endpoint");
         assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
     }
     // Microphone goes through ALSA/WASAPI; without a capture device configuration must fail
