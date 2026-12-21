@@ -137,13 +137,24 @@ fn encoded_stream_decodes_cleanly_with_ffmpeg() {
     let h264_path = dir.join("stream.h264");
     fs::write(&h264_path, &stream).unwrap();
 
-    let out = Command::new("ffmpeg")
-        .args(["-v", "error", "-y", "-i"])
-        .arg(&h264_path)
-        .args(["-vsync", "0", "-f", "rawvideo", "-pix_fmt", "yuv420p"])
-        .arg(dir.join("decoded.yuv"))
-        .output()
-        .unwrap();
+    let run = |sync_args: &[&str]| {
+        Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&h264_path)
+            .args(sync_args)
+            .args(["-f", "rawvideo", "-pix_fmt", "yuv420p"])
+            .arg(dir.join("decoded.yuv"))
+            .output()
+            .unwrap()
+    };
+    let first = run(&["-vsync", "0"]);
+    let out = if !first.status.success()
+        && String::from_utf8_lossy(&first.stderr).contains("Unrecognized option 'vsync'")
+    {
+        run(&["-fps_mode", "passthrough"])
+    } else {
+        first
+    };
     assert!(
         out.status.success(),
         "ffmpeg failed: {}",
@@ -343,12 +354,23 @@ fn hard_scene_cut_triggers_idr_and_decodes_cleanly() {
     fs::create_dir_all(&dir).unwrap();
     let h264_path = dir.join("scene.h264");
     fs::write(&h264_path, &stream).unwrap();
-    let out = Command::new("ffmpeg")
-        .args(["-hide_banner", "-loglevel", "warning", "-y", "-i"])
-        .arg(&h264_path)
-        .args(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-"])
-        .output()
-        .unwrap();
+    let run = |sync_args: &[&str]| {
+        Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "warning", "-y", "-i"])
+            .arg(&h264_path)
+            .args(sync_args)
+            .args(["-f", "rawvideo", "-pix_fmt", "yuv420p", "-"])
+            .output()
+            .unwrap()
+    };
+    let first = run(&["-vsync", "0"]);
+    let out = if !first.status.success()
+        && String::from_utf8_lossy(&first.stderr).contains("Unrecognized option 'vsync'")
+    {
+        run(&["-fps_mode", "passthrough"])
+    } else {
+        first
+    };
     assert!(
         out.status.success(),
         "ffmpeg failed: {}",

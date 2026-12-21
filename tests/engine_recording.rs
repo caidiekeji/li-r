@@ -69,12 +69,25 @@ fn probe_json(path: &std::path::Path) -> String {
 }
 
 fn decode_clean(path: &std::path::Path) {
-    let out = Command::new("ffmpeg")
-        .args(["-v", "error", "-i"])
-        .arg(path)
-        .args(["-f", "null", "-"])
-        .output()
-        .expect("run ffmpeg");
+    // FFmpeg 4.4 uses `-vsync 0`; FFmpeg 8 removed it in favor of `-fps_mode passthrough`.
+    // Passthrough checks container/codec timestamps without CFR frame duplication.
+    let run = |sync_args: &[&str]| {
+        Command::new("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(path)
+            .args(sync_args)
+            .args(["-f", "null", "-"])
+            .output()
+            .expect("run ffmpeg")
+    };
+    let first = run(&["-vsync", "0"]);
+    let out = if !first.status.success()
+        && String::from_utf8_lossy(&first.stderr).contains("Unrecognized option 'vsync'")
+    {
+        run(&["-fps_mode", "passthrough"])
+    } else {
+        first
+    };
     assert!(
         out.status.success(),
         "ffmpeg failed on {}: {}",
