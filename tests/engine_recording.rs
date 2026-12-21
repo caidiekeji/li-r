@@ -209,7 +209,7 @@ fn pause_excludes_time_from_media_timeline() {
     );
     let ms = summary.duration.as_millis();
     assert!(
-        ms >= 500 && ms <= 1100,
+        (500..=1100).contains(&ms),
         "paused duration should exclude the 700ms pause: {ms}ms"
     );
     decode_clean(&path);

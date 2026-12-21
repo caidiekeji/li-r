@@ -490,7 +490,7 @@ fn parse_mix_format(ptr: *const WaveFormatEx) -> Result<FormatInfo> {
         WAVE_FORMAT_PCM => matches!(bits, 8 | 16 | 24 | 32),
         _ => false,
     };
-    let bytes_per_frame = (bits as usize + 7) / 8 * channels;
+    let bytes_per_frame = (bits as usize).div_ceil(8) * channels;
     if !format_ok
         || channels == 0
         || channels > 8
@@ -525,7 +525,7 @@ fn decode_packet(
     out_channels: usize,
     out: &mut Vec<i16>,
 ) {
-    let bytes_per_sample = (bits as usize + 7) / 8;
+    let bytes_per_sample = (bits as usize).div_ceil(8);
     let bytes_per_frame_needed = bytes_per_sample * in_channels;
     if in_channels == 0
         || !matches!(out_channels, 1 | 2)
@@ -562,7 +562,7 @@ fn decode_packet(
                 ]);
                 (v >> 16) as i16
             }
-            (WAVE_FORMAT_PCM, 8) => (((data[offset] as i16) - 128) << 8) as i16,
+            (WAVE_FORMAT_PCM, 8) => ((data[offset] as i16) - 128) << 8,
             _ => 0,
         }
     };
@@ -636,9 +636,8 @@ impl AudioCapture for WasapiCapture {
         };
         let want = frames.max(1) * self.out_channels;
         let take = self.pending.len().min(want);
-        let samples: Vec<i16>;
-        if take > 0 {
-            samples = self.pending.drain(..take).collect();
+        let samples: Vec<i16> = if take > 0 {
+            self.pending.drain(..take).collect()
         } else if self.role == WasapiRole::System {
             // Loopback endpoints may stop delivering packets when nothing is playing; emit
             // silence at real-time pace so the audio track stays continuous.
@@ -650,10 +649,10 @@ impl AudioCapture for WasapiCapture {
             // Pace by wall clock: emit as many 20 ms periods as elapsed, capped to 4.
             let periods = ((elapsed.as_millis() / period.as_millis()) as usize).clamp(1, 4);
             let silent_frames = ((format.sample_rate as usize * 20) / 1000).max(1) * periods;
-            samples = vec![0i16; silent_frames * self.out_channels];
+            vec![0i16; silent_frames * self.out_channels]
         } else {
             return Ok(None);
-        }
+        };
         let chunk_frames = samples.len() / self.out_channels;
         let pts_ns = (self.emitted_frames as u128 * 1_000_000_000u128
             / format.sample_rate.max(1) as u128) as u64;

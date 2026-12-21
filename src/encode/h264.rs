@@ -256,10 +256,10 @@ fn code_chroma_plane(
     let b = l2 - l3;
     let c = l2 + l3;
     let block_dc = [
-        ((a + c) * qmul >> 7) as i32,
-        ((e + b) * qmul >> 7) as i32,
-        ((a - c) * qmul >> 7) as i32,
-        ((e - b) * qmul >> 7) as i32,
+        (((a + c) * qmul) >> 7) as i32,
+        (((e + b) * qmul) >> 7) as i32,
+        (((a - c) * qmul) >> 7) as i32,
+        (((e - b) * qmul) >> 7) as i32,
     ];
 
     let mut ac_zz = [[0i32; 16]; 4];
@@ -887,13 +887,13 @@ impl H264Encoder {
                         } else {
                             (&cr.ac_zz, &mut self.cr_tc)
                         };
-                        for b in 0..4usize {
+                        for (b, block) in ac_zz.iter().enumerate() {
                             let bx = b & 1;
                             let by = b >> 1;
                             let gy = mb_y * 2 + by;
                             let gx = mb_x * 2 + bx;
                             let nc = neighbor_nc(tc_grid, chroma_cols, gy, gx);
-                            let tc = write_residual_block(&mut w, &ac_zz[b], nc, 15)?;
+                            let tc = write_residual_block(&mut w, block, nc, 15)?;
                             tc_grid[gy * chroma_cols + gx] = tc;
                         }
                     }
@@ -1119,13 +1119,13 @@ impl H264Encoder {
                             } else {
                                 (&cr.ac_zz, &mut self.cr_tc)
                             };
-                            for b in 0..4usize {
+                            for (b, block) in ac_zz.iter().enumerate() {
                                 let bx = b & 1;
                                 let by = b >> 1;
                                 let gy = mb_y * 2 + by;
                                 let gx = mb_x * 2 + bx;
                                 let nc = neighbor_nc(tc_grid, chroma_cols, gy, gx);
-                                let tc = write_residual_block(&mut w, &ac_zz[b], nc, 15)?;
+                                let tc = write_residual_block(&mut w, block, nc, 15)?;
                                 tc_grid[gy * chroma_cols + gx] = tc;
                             }
                         }
@@ -1469,6 +1469,7 @@ fn mv_predictor(mvs: &[(i32, i32)], mb_w: usize, mb_x: usize, mb_y: usize) -> (i
 
 /// Sum of absolute differences between the current 16x16 luma macroblock and a reference
 /// block at an integer-pixel displacement.
+#[allow(clippy::too_many_arguments)] // hot-path SAD helper; explicit coordinates avoid struct churn
 fn luma_sad_limited(
     cur: &[u8],
     reference: &[u8],
@@ -1572,6 +1573,7 @@ fn block_matches(a: &[u8], b: &[u8], width: usize, x: usize, y: usize, w: usize,
     true
 }
 
+#[allow(clippy::too_many_arguments)] // compares all three planes; explicit slices keep it allocation-free
 fn mb_matches(
     cur_y: &[u8],
     cur_u: &[u8],
@@ -1646,8 +1648,8 @@ impl VideoEncoder for H264Encoder {
                 "fps must be in 1..=120",
             ));
         }
-        let mb_w = (config.width + 15) / 16;
-        let mb_h = (config.height + 15) / 16;
+        let mb_w = config.width.div_ceil(16);
+        let mb_h = config.height.div_ceil(16);
         let frame_mbs = mb_w as u64 * mb_h as u64;
         if frame_mbs > 36_864 {
             return Err(RsreError::encode(

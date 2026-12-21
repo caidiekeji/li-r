@@ -323,9 +323,9 @@ fn pq_eotf(n: f32) -> f32 {
 }
 
 fn hlg_inverse_oetf(v: f32) -> f32 {
-    let a = 0.17883277;
-    let b = 0.28466892;
-    let c = 0.55991073;
+    let a = 0.178_832_77;
+    let b = 0.284_668_92;
+    let c = 0.559_910_7;
     let v = v.clamp(0.0, 1.0);
     if v <= 0.5 {
         v * v / 3.0

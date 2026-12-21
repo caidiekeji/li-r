@@ -257,15 +257,21 @@ fn audio_unavailable_and_validator_fail_fast() {
         Err(e) => assert!(!e.to_string().is_empty()),
     }
 
-    let mut cfg = EngineConfig::default();
-    cfg.capture = rsre::config::CaptureSource::Synthetic {
-        width: 320,
-        height: 180,
-        animated: true,
+    let audio = AudioConfig {
+        mode: AudioMode::System,
+        ..AudioConfig::default()
     };
-    cfg.audio.mode = AudioMode::System;
-    cfg.output = std::env::temp_dir().join("rsre_unused.mkv");
-    cfg.container = ContainerFormat::Mkv;
+    let cfg = EngineConfig {
+        capture: rsre::config::CaptureSource::Synthetic {
+            width: 320,
+            height: 180,
+            animated: true,
+        },
+        audio,
+        output: std::env::temp_dir().join("rsre_unused.mkv"),
+        container: ContainerFormat::Mkv,
+        ..EngineConfig::default()
+    };
     cfg.validate().unwrap();
     let engine = rsre::Engine::new(cfg);
     // Engine construction validates only config values; unsupported capability is reported at start.
@@ -273,36 +279,46 @@ fn audio_unavailable_and_validator_fail_fast() {
     let err = engine.start().unwrap_err();
     assert_eq!(err.code().name(), "AUDIO_UNAVAILABLE");
 
-    let mut cfg = EngineConfig::default();
-    cfg.capture = rsre::config::CaptureSource::Synthetic {
-        width: 320,
-        height: 180,
-        animated: true,
+    let cfg = EngineConfig {
+        capture: rsre::config::CaptureSource::Synthetic {
+            width: 320,
+            height: 180,
+            animated: true,
+        },
+        output: std::env::temp_dir().join("rsre_unused.webm"),
+        container: ContainerFormat::Webm,
+        ..EngineConfig::default()
     };
-    cfg.output = std::env::temp_dir().join("rsre_unused.webm");
-    cfg.container = ContainerFormat::Webm;
     let mut engine = rsre::Engine::new(cfg).unwrap();
     assert_eq!(engine.start().unwrap_err().code().name(), "MUX_UNSUPPORTED");
 
-    let mut cfg = EngineConfig::default();
-    cfg.capture = rsre::config::CaptureSource::Synthetic {
-        width: 320,
-        height: 180,
-        animated: true,
+    let audio = AudioConfig {
+        mode: AudioMode::Synthetic,
+        ..AudioConfig::default()
     };
-    cfg.output = std::env::temp_dir().join("rsre_unused.mp4");
-    cfg.audio.mode = AudioMode::Synthetic;
+    let cfg = EngineConfig {
+        capture: rsre::config::CaptureSource::Synthetic {
+            width: 320,
+            height: 180,
+            animated: true,
+        },
+        output: std::env::temp_dir().join("rsre_unused.mp4"),
+        audio,
+        ..EngineConfig::default()
+    };
     let mut engine = rsre::Engine::new(cfg).unwrap();
     assert_eq!(engine.start().unwrap_err().code().name(), "MUX_UNSUPPORTED");
 
-    let mut cfg = EngineConfig::default();
-    cfg.capture = rsre::config::CaptureSource::Synthetic {
-        width: 320,
-        height: 180,
-        animated: true,
+    let cfg = EngineConfig {
+        capture: rsre::config::CaptureSource::Synthetic {
+            width: 320,
+            height: 180,
+            animated: true,
+        },
+        output: std::env::temp_dir().join("rsre_unused.mp4"),
+        max_interleave_delay: MediaDuration::from_secs(5),
+        ..EngineConfig::default()
     };
-    cfg.output = std::env::temp_dir().join("rsre_unused.mp4");
-    cfg.max_interleave_delay = MediaDuration::from_secs(5);
     assert!(rsre::Engine::new(cfg).is_err());
 
     // Router: close() makes future pushes Closed and never panics with zero capacity via direct config.

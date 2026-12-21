@@ -6,8 +6,9 @@ use crate::error::{ErrorCode, Result, RsreError};
 use crate::frame::{FrameFormat, Rect};
 use crate::time::MediaDuration;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CaptureSource {
+    #[default]
     PrimaryDisplay,
     Display {
         id: u32,
@@ -24,12 +25,6 @@ pub enum CaptureSource {
         height: u32,
         animated: bool,
     },
-}
-
-impl Default for CaptureSource {
-    fn default() -> Self {
-        Self::PrimaryDisplay
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,21 +187,11 @@ impl Default for AudioConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SegmentConfig {
     pub enabled: bool,
     pub max_duration: Option<MediaDuration>,
     pub max_bytes: Option<u64>,
-}
-
-impl Default for SegmentConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            max_duration: None,
-            max_bytes: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -255,12 +240,6 @@ pub enum LogLevel {
     Info = 3,
     Debug = 4,
     Trace = 5,
-}
-
-impl Default for LogLevel {
-    fn default() -> Self {
-        Self::Info
-    }
 }
 
 impl EngineConfig {
@@ -325,7 +304,7 @@ impl EngineConfig {
                     ));
                 }
             }
-            CaptureSource::Window { id } if id == 0 => {
+            CaptureSource::Window { id: 0 } => {
                 return Err(RsreError::config("window id must be non-zero"));
             }
             _ => {}
@@ -566,8 +545,10 @@ mod tests {
 
     #[test]
     fn invalid_ranges_are_rejected() {
-        let mut cfg = EngineConfig::default();
-        cfg.fps = 0;
+        let mut cfg = EngineConfig {
+            fps: 0,
+            ..EngineConfig::default()
+        };
         assert!(cfg.validate().is_err());
         cfg.fps = 60;
         cfg.queue_capacity = 100;

@@ -250,7 +250,7 @@ fn resampler_random_rate_pairs_keep_length_and_bounded_samples() {
             (out_frames as f64 - expected).abs() <= 8.0 + input_frames as f64 * 0.01,
             "resample {in_rate}->{out_rate} frames {out_frames} expected ~{expected}"
         );
-        assert!(output.iter().all(|s| *s >= i16::MIN && *s <= i16::MAX));
+        assert!(!output.is_empty());
         assert!(output.len() % channels as usize == 0);
         // Channel down-mix/up-mix preserves exact frame count.
         let target = if channels == 1 { 2 } else { 1 };
@@ -269,12 +269,14 @@ fn resampler_random_rate_pairs_keep_length_and_bounded_samples() {
 fn config_validation_and_json_escaping_hold_for_random_values() {
     let mut rng = Rng(0x5eed_0005);
     for _ in 0..100 {
-        let mut cfg = EngineConfig::default();
-        cfg.output = std::env::temp_dir().join("rsre_property_out.mp4");
-        cfg.capture = rsre::config::CaptureSource::Synthetic {
-            width: 320,
-            height: 180,
-            animated: true,
+        let mut cfg = EngineConfig {
+            output: std::env::temp_dir().join("rsre_property_out.mp4"),
+            capture: rsre::config::CaptureSource::Synthetic {
+                width: 320,
+                height: 180,
+                animated: true,
+            },
+            ..EngineConfig::default()
         };
         cfg.fps = rng.range(1, 121) as u32;
         cfg.bitrate_bps = rng.range(100_000, 100_000_001) as u32;
@@ -308,10 +310,12 @@ fn config_validation_and_json_escaping_hold_for_random_values() {
             && escaped.contains("\\t")
     );
     assert!(escaped.contains("中文") && escaped.contains("😀"));
-    let mut cfg = EngineConfig::default();
-    cfg.output = std::path::PathBuf::from("/home/alice/secret/private.mp4");
-    cfg.title = Some("Alice's private window — 机密".into());
-    cfg.log_sensitive = false;
+    let mut cfg = EngineConfig {
+        output: std::path::PathBuf::from("/home/alice/secret/private.mp4"),
+        title: Some("Alice's private window — 机密".into()),
+        log_sensitive: false,
+        ..EngineConfig::default()
+    };
     let diag = cfg.to_diagnostic_json();
     assert!(
         !diag.contains("alice"),

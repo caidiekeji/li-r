@@ -74,7 +74,7 @@ fn encoded_stream_decodes_cleanly_with_ffmpeg() {
     })
     .unwrap();
 
-    let sources = vec![
+    let sources = [
         frame_pattern(w, h, 1, 0),
         frame_pattern(w, h, 2, 33_333_333),
         frame_pattern(w, h, 2, 66_666_666),
@@ -307,7 +307,7 @@ fn hard_scene_cut_triggers_idr_and_decodes_cleanly() {
         stream.extend_from_slice(&nal);
     }
 
-    let sources = vec![
+    let sources = [
         scene_frame(w, h, false, 0),
         scene_frame(w, h, false, 33_333_333),
         scene_frame(w, h, true, 66_666_666),

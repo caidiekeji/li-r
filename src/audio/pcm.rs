@@ -135,8 +135,8 @@ impl EchoCanceller {
             return 0.0;
         }
         let mut sum = 0.0f32;
-        for c in 0..channels.min(frame.len()) {
-            sum += frame[c] as f32;
+        for &sample in frame.iter().take(channels) {
+            sum += sample as f32;
         }
         sum / channels as f32
     }
@@ -176,8 +176,8 @@ impl EchoCanceller {
                 // Keep weights bounded so dead references cannot blow up.
                 *w = w.clamp(-4.0, 4.0);
             }
-            for c in 0..ch {
-                let s = mic_frame[c] as f32 - pred;
+            for &sample in mic_frame.iter().take(ch) {
+                let s = sample as f32 - pred;
                 out.push(s.round().clamp(i16::MIN as f32, i16::MAX as f32) as i16);
             }
         }

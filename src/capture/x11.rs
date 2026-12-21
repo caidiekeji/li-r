@@ -708,9 +708,8 @@ impl X11Client {
         } else {
             (depth, if depth > 16 { 32 } else { 16 }, 32)
         };
-        let bytes_per_line = pad4(
-            ((width as usize * bpp as usize) + pad as usize - 1) / pad as usize * pad as usize / 8,
-        );
+        let bytes_per_line =
+            pad4((width as usize * bpp as usize).div_ceil(pad as usize) * pad as usize / 8);
         Ok(RawImage {
             depth,
             data,

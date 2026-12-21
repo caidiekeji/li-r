@@ -606,6 +606,7 @@ mod gui {
             (value as f32 * self.scale).round() as i32
         }
 
+        #[allow(clippy::too_many_arguments)] // explicit layout coordinates keep dialog code readable
         fn create_control(
             &self,
             class: &str,
@@ -634,7 +635,7 @@ mod gui {
                     self.s(w),
                     self.s(h),
                     self.hwnd,
-                    id as usize as Hmenu,
+                    id as Hmenu,
                     ptr::null_mut(),
                     ptr::null_mut(),
                 )
@@ -1387,19 +1388,21 @@ mod gui {
                 }
             }
 
-            let mut config = EngineConfig::default();
-            config.output = output;
-            config.container = container;
-            config.capture = capture;
-            config.fps = fps;
-            config.mp4_mode = Mp4Mode::Fragmented;
-            config.title = Some("RSRE Li-rp Recording".to_owned());
-            config.audio = AudioConfig {
-                mode: audio_mode,
-                codec: AudioCodec::PcmS16Le,
-                sample_rate: 48_000,
-                channels: 2,
-                ..AudioConfig::default()
+            let config = EngineConfig {
+                output,
+                container,
+                capture,
+                fps,
+                mp4_mode: Mp4Mode::Fragmented,
+                title: Some("RSRE Li-rp Recording".to_owned()),
+                audio: AudioConfig {
+                    mode: audio_mode,
+                    codec: AudioCodec::PcmS16Le,
+                    sample_rate: 48_000,
+                    channels: 2,
+                    ..AudioConfig::default()
+                },
+                ..EngineConfig::default()
             };
             config.validate().map_err(|e| e.to_string())?;
             if let Some(e) = config.compatibility_error() {

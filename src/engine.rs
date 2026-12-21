@@ -150,26 +150,22 @@ impl Shared {
             );
         }
         self.stop.store(true, Ordering::Release);
-        loop {
-            let cur = self.state();
-            if matches!(cur, EngineState::Recording | EngineState::Paused) {
-                if self
-                    .state
-                    .compare_exchange(
-                        cur.to_u8(),
-                        EngineState::Error.to_u8(),
-                        Ordering::AcqRel,
-                        Ordering::Acquire,
-                    )
-                    .is_ok()
-                {
-                    self.events.emit(&Event::StateChanged {
-                        from: cur,
-                        to: EngineState::Error,
-                    });
-                }
-            }
-            break;
+        let cur = self.state();
+        if matches!(cur, EngineState::Recording | EngineState::Paused)
+            && self
+                .state
+                .compare_exchange(
+                    cur.to_u8(),
+                    EngineState::Error.to_u8(),
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
+                .is_ok()
+        {
+            self.events.emit(&Event::StateChanged {
+                from: cur,
+                to: EngineState::Error,
+            });
         }
     }
 
@@ -1152,6 +1148,7 @@ impl Drop for Engine {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // thread entry receives owned resources from one session
 fn run_capture_thread(
     mut backend: Box<dyn CaptureBackend>,
     mut normalizer: FrameNormalizer,

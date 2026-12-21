@@ -165,7 +165,7 @@ fn main() {
             failures = true;
             continue;
         }
-        let stride = (width as i32) * 1;
+        let stride = width as i32;
         let mut latencies_ms: Vec<f64> = Vec::with_capacity(frames as usize);
         let mut total_bytes: u64 = 0;
         let mut keyframes: u64 = 0;

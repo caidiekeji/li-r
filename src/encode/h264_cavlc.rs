@@ -67,8 +67,8 @@ fn write_token_and_signs(
         ));
     }
     w.write_bits(token_bits as u32, token_len);
-    for i in 0..data.t1 {
-        w.write_bit(u8::from(data.levels[i] < 0));
+    for &level in data.levels.iter().take(data.t1) {
+        w.write_bit(u8::from(level < 0));
     }
     Ok(())
 }
@@ -78,8 +78,7 @@ fn write_levels(w: &mut BitWriter, data: &ScanData) -> Result<()> {
         return Ok(());
     }
     let mut suffix_length = if data.tc > 10 && data.t1 < 3 { 1 } else { 0 };
-    for i in data.t1..data.tc {
-        let val = data.levels[i];
+    for (i, &val) in data.levels.iter().enumerate().take(data.tc).skip(data.t1) {
         // Map signed level to the non-negative levelCode used by CAVLC.
         let mut code = (val - 1) * 2;
         let sign_mask = code >> 31;
@@ -107,7 +106,7 @@ fn write_levels(w: &mut BitWriter, data: &ScanData) -> Result<()> {
                 suffix -= 15;
             }
             suffix_size = 12;
-            if suffix < 0 || suffix >= (1 << 12) {
+            if !(0..(1 << 12)).contains(&suffix) {
                 return Err(RsreError::encode(
                     ErrorCode::EncoderFailed,
                     "CAVLC level suffix exceeds the 12-bit Baseline limit",
@@ -132,11 +131,11 @@ fn write_levels(w: &mut BitWriter, data: &ScanData) -> Result<()> {
 
 fn write_runs(w: &mut BitWriter, data: &ScanData) -> Result<()> {
     let mut zeros_left = data.total_zeros;
-    for i in 0..data.tc.saturating_sub(1) {
+    for &raw_run in data.runs.iter().take(data.tc.saturating_sub(1)) {
         if zeros_left == 0 {
             break;
         }
-        let run = data.runs[i] as usize;
+        let run = raw_run as usize;
         if run > zeros_left as usize {
             return Err(RsreError::encode(
                 ErrorCode::EncoderFailed,

@@ -591,11 +591,10 @@ impl Metrics {
             queue_capacity: self.queue_capacity.load(Ordering::Relaxed),
             encode_latency_avg_ns: {
                 let n = self.encode_latency_samples.load(Ordering::Relaxed);
-                if n == 0 {
-                    0
-                } else {
-                    self.encode_latency_sum_ns.load(Ordering::Relaxed) / n
-                }
+                self.encode_latency_sum_ns
+                    .load(Ordering::Relaxed)
+                    .checked_div(n)
+                    .unwrap_or(0)
             },
             encode_latency_p95_ns: lat_p95,
             encode_latency_max_ns: self.encode_latency_max_ns.load(Ordering::Relaxed),

@@ -11,6 +11,10 @@
 //! - Large outputs are not truncated silently; the required size is always reported.
 //! - Events are delivered through a bounded polling queue (4096 entries, oldest dropped).
 
+// The C ABI requires safe `extern "C"` symbols so C callers need no Rust `unsafe` keyword;
+// every entry point validates null pointers and lifetimes per the contract above.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::{c_char, CStr, CString};
@@ -586,7 +590,7 @@ pub extern "C" fn rsre_engine_stop(engine: *mut RsreEngine, out: *mut RsreSummar
 /// Current state: 0 idle, 1 recording, 2 paused, 3 stopping, 4 error; -1 if `engine` is NULL.
 #[no_mangle]
 pub extern "C" fn rsre_engine_state(engine: *mut RsreEngine) -> i32 {
-    match catch_unwind(AssertUnwindSafe(|| {
+    catch_unwind(AssertUnwindSafe(|| {
         let engine = match unsafe { engine_ref(engine) } {
             Ok(e) => e,
             Err(code) => return code,
@@ -596,10 +600,8 @@ pub extern "C" fn rsre_engine_state(engine: *mut RsreEngine) -> i32 {
             Err(poisoned) => poisoned.into_inner(),
         };
         state_code(guard.engine.state())
-    })) {
-        Ok(v) => v,
-        Err(_) => -1,
-    }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Write the current metrics snapshot as JSON. See module docs for the return convention.
@@ -609,7 +611,7 @@ pub extern "C" fn rsre_engine_metrics_json(
     buf: *mut c_char,
     cap: usize,
 ) -> i64 {
-    match catch_unwind(AssertUnwindSafe(|| {
+    catch_unwind(AssertUnwindSafe(|| {
         let engine = match unsafe { engine_ref(engine) } {
             Ok(e) => e,
             Err(_) => return -1,
@@ -620,10 +622,8 @@ pub extern "C" fn rsre_engine_metrics_json(
         };
         let json = guard.engine.metrics_snapshot().to_json();
         write_c_string(&json, buf, cap)
-    })) {
-        Ok(v) => v,
-        Err(_) => -1,
-    }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Write the most recent recording summary as JSON (`null` if never stopped).
@@ -633,7 +633,7 @@ pub extern "C" fn rsre_engine_last_summary_json(
     buf: *mut c_char,
     cap: usize,
 ) -> i64 {
-    match catch_unwind(AssertUnwindSafe(|| {
+    catch_unwind(AssertUnwindSafe(|| {
         let engine = match unsafe { engine_ref(engine) } {
             Ok(e) => e,
             Err(_) => return -1,
@@ -648,10 +648,8 @@ pub extern "C" fn rsre_engine_last_summary_json(
             .map(summary_json)
             .unwrap_or_else(|| "null".to_owned());
         write_c_string(&json, buf, cap)
-    })) {
-        Ok(v) => v,
-        Err(_) => -1,
-    }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Poll one queued event JSON. Returns 1 if an event was written, 0 if the queue is empty,
@@ -662,7 +660,7 @@ pub extern "C" fn rsre_engine_poll_event(
     buf: *mut c_char,
     cap: usize,
 ) -> i64 {
-    match catch_unwind(AssertUnwindSafe(|| {
+    catch_unwind(AssertUnwindSafe(|| {
         let engine = match unsafe { engine_ref(engine) } {
             Ok(e) => e,
             Err(_) => return -1,
@@ -702,10 +700,8 @@ pub extern "C" fn rsre_engine_poll_event(
             return written;
         }
         1
-    })) {
-        Ok(v) => v,
-        Err(_) => -1,
-    }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Export a diagnostics bundle into `dir`. Returns 0 or a positive ErrorCode.
@@ -714,7 +710,7 @@ pub extern "C" fn rsre_engine_export_diagnostics(
     engine: *mut RsreEngine,
     dir: *const c_char,
 ) -> i32 {
-    match catch_unwind(AssertUnwindSafe(|| {
+    catch_unwind(AssertUnwindSafe(|| {
         let engine = match unsafe { engine_ref(engine) } {
             Ok(e) => e,
             Err(code) => return code,
@@ -744,10 +740,8 @@ pub extern "C" fn rsre_engine_export_diagnostics(
                 e.code().number() as i32
             }
         }
-    })) {
-        Ok(v) => v,
-        Err(_) => -1,
-    }
+    }))
+    .unwrap_or(-1)
 }
 
 /// Last error code on the calling thread (0 after the last successful call).
