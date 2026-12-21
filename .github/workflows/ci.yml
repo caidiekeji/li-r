@@ -74,6 +74,10 @@ jobs:
           .\target\release\rsre.exe annotate --source synthetic:320x180 --cursor hidden --op "rect:10,10,80,40,#FF3B30,4,false" --op "text:16,60,2,#FFFFFF,中文标注" --output smoke_annot_zh.png
           if (-not (Test-Path smoke_annot_zh.png)) { throw "smoke_annot_zh.png was not created" }
           if ((Get-Item smoke_annot_zh.png).Length -le 0) { throw "smoke_annot_zh.png is empty" }
+          .\target\release\rsre.exe audio-devices system
+          if ($LASTEXITCODE -ne 0) { throw "rsre audio-devices system failed" }
+          .\target\release\rsre.exe audio-devices microphone
+          if ($LASTEXITCODE -ne 0) { throw "rsre audio-devices microphone failed" }
           $guiVersion = & .\target\release\rsre-gui.exe --version
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --version failed" }
           $guiSmoke = & .\target\release\rsre-gui.exe --smoke

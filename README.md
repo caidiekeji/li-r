@@ -4,7 +4,7 @@
 [![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](Cargo.toml)
 
-> **项目状态：v0.5.0 开发预览版（pre-1.0）**。核心引擎、截屏与自研图片编码器、自研截图标注引擎、CLI、C ABI 与 Windows GUI 可构建运行并通过三平台 CI；但本仓库尚未通过 PRD 的全部发布门禁（性能、真实硬件采集、长稳、交互式标注 GUI/滚动截图/OCR、独立安全评审等），详见下方“诚实声明”与 [docs/PRD-compliance.md](docs/PRD-compliance.md)。
+> **项目状态：v0.6.0 开发预览版（pre-1.0）**。核心引擎、截屏与自研图片编码器、自研截图标注引擎、CLI、C ABI 与 Windows GUI 可构建运行并通过三平台 CI；但本仓库尚未通过 PRD 的全部发布门禁（性能、真实硬件采集、长稳、交互式标注 GUI/滚动截图/OCR、独立安全评审等），详见下方“诚实声明”与 [docs/PRD-compliance.md](docs/PRD-compliance.md)。
 
 `rsre` 是代号 **Li-rp** 的录屏引擎参考实现：**核心库零第三方 crate 依赖**，采集（Linux X11 协议、Windows GDI/WASAPI）、帧归一化、有界背压路由、H.264 Baseline 编码器（含 in-loop 去块滤波）、PNG/JPEG/BMP 图片编码器（DEFLATE/CRC/Adler/Baseline JPEG）、自研截图标注引擎（内置 ASCII 矢量字体 + 系统 CJK 字体回退）、PCM/重采样/混音/1024-tap 鲁棒 NLMS AEC、MP4/MKV 封装、多线程引擎、Windows 原生 Win32 GUI（录制 + 截屏）、CLI、C ABI 与 Python ctypes 绑定全部在本仓库内自行实现。
 
@@ -26,7 +26,7 @@ cargo test                         # X11 测试需要可用的 DISPLAY；无显�
 
 当前平台边界（如实说明）：
 - **Linux**：原生 X11 显示器/窗口/区域采集可用；ALSA 麦克风与系统音频状态见下。
-- **Windows**：原生 GDI 多显示器枚举与采集（`display:<id>`、虚拟桌面区域、主屏优先排序）、`PrintWindow(PW_RENDERFULLCONTENT)` 优先的窗口采集（失败回退 `PrintWindow(0)` / `BitBlt`，对被遮挡窗口不再保证遮挡内容隔离）、`CursorMode::Visible` 软件光标合成（`GetCursorInfo`/`GetIconInfo`/`DrawIconEx`）、显示器拓扑变化检测返回 `DeviceLost` + 原生 Win32 GUI（`rsre-gui.exe`，录制 + 截屏保存对话框）+ WASAPI 共享模式系统回环/默认麦克风采集与多声道按 `WAVEFORMATEXTENSIBLE` 掩码下混到立体声/单声道（纯 Win32/COM FFI，无第三方 crate）+ GDI 中文字体渲染。GitHub Actions `windows-latest` 已通过真实主屏 GDI 录制/截屏、GUI 窗口构造、隐藏 GUI 录制与截屏、中文标注冒烟；**DXGI Desktop Duplication / WGC、窗口尺寸变化时重建编码器（当前仍停止并返回 `DeviceLost`）、WASAPI 指定设备选择、AAC/MP4 音频未实现**；多屏、光标、PrintWindow、WASAPI 真实声卡未在个人 Windows 实机人工验证。
+- **Windows**：原生 GDI 多显示器枚举与采集（`display:<id>`、虚拟桌面区域、主屏优先排序）、`PrintWindow(PW_RENDERFULLCONTENT)` 优先的窗口采集（失败回退 `PrintWindow(0)` / `BitBlt`，对被遮挡窗口不再保证遮挡内容隔离）、`CursorMode::Visible` 软件光标合成（`GetCursorInfo`/`GetIconInfo`/`DrawIconEx`）、显示器拓扑变化检测返回 `DeviceLost` + 原生 Win32 GUI（`rsre-gui.exe`，录制 + 截屏保存对话框）+ WASAPI 共享模式系统回环/麦克风采集（默认端点或指定端点 ID/1-based 序号，`rsre audio-devices` 枚举）与多声道按 `WAVEFORMATEXTENSIBLE` 掩码下混到立体声/单声道（纯 Win32/COM FFI，无第三方 crate）+ GDI 中文字体渲染。GitHub Actions `windows-latest` 已通过真实主屏 GDI 录制/截屏、GUI 窗口构造、隐藏 GUI 录制与截屏、中文标注冒烟；**DXGI Desktop Duplication / WGC、窗口尺寸变化时重建编码器（当前仍停止并返回 `DeviceLost`）、AAC/MP4 音频未实现**；多屏、光标、PrintWindow、WASAPI 真实声卡未在个人 Windows 实机人工验证。
 - **macOS**：核心库、CLI、合成录制与截屏（PNG/JPEG/BMP）、H.264 编码与 MP4/MKV 封装可构建并运行；原生 ScreenCaptureKit 与音频尚未实现，请求原生采集返回 `BACKEND_UNSUPPORTED` / `AUDIO_UNAVAILABLE`。
 
 ### Windows 便携版（可直接运行 GUI）
@@ -153,7 +153,7 @@ DISPLAY=:99.0 ./target/release/rsre screenshot --source region:0,0,640,360 --out
 | 帧契约/归一化 | `NormalizedFrame`；`MediaClock` 注入；BGRA8/NV12/P010 转换；0/90/180/270 旋转；正/负 stride；seq 单调分配；P010→NV12 tone map（SDR/limited range 逻辑有单测） | 单元 + 确定性属性测试通过；无真实 HDR 输入 |
 | 路由 | 有界队列（默认 3，可配 1..=64）；DropOldest / CoalesceDirty / Backpressure；过期帧丢弃；持续过载事件 + 引擎降帧 25%（下限 10fps）；队列/丢弃/合并指标 | 单元测试 + 随机 push/pop 属性测试通过 |
 | 视频编码 | 自研 H.264 Baseline（8-bit 4:2:0、CAVLC、无 B 帧、Intra16x16 帧内预测 + 变换编码 IDR、P 帧多尺度运动搜索/补偿 + 残差、帧内/P 帧规范 in-loop 去块滤波、x86_64 SSE2 SAD 快速路径、SPS/PPS/avcC extradata、强制 IDR、QP 反馈码控） | FFmpeg 交叉解码通过（IDR/P 帧 MAE<8；去块后重建帧与 FFmpeg 解码 yuv420p 逐像素零差异）；release 60 帧 8 Mbps 高熵合成基准 1080p 90.50 fps、1440p 43.20 fps、4K 29.42 fps，三档平均码率均 8.00 Mbps（2 vCPU VM；通过帧级预算 + 高 QP 跳宏块约束码率，高熵合成下画质为保码率牺牲残差，真实桌面/视频画质未验证）；短 clip 画质测试 IDR/P 帧 MAE<8 通过 |
-| 音频 | `AudioCapture` 契约；合成双音源；采样计数 PTS；通道转换；流式线性重采样；混音；鲁棒 NLMS AEC（1024 taps/声道，双讲步长抑制，滞后 8 样本块更新）；Linux ALSA 非阻塞读（无数据返回 `Ok(None)`，避免 stop 超时遗留线程）；Windows WASAPI 共享模式系统回环 + 默认麦克风（纯 COM FFI；按 `WAVEFORMATEXTENSIBLE` 声道掩码下混 5.1/7.1 到立体声/单声道）；MKV 独立音轨 | 合成源/重采样/混音/AEC/代码路径有单测与引擎集成测试；Windows WASAPI 格式解码单测在 `windows-latest` 通过；本机无 `/dev/snd` 且 CI runner 无真实音频端点，ALSA 与 WASAPI 实机声卡采集**未验证**；Linux 系统音频回环未实现 |
+| 音频 | `AudioCapture` 契约；合成双音源；采样计数 PTS；通道转换；流式线性重采样；混音；鲁棒 NLMS AEC（1024 taps/声道，双讲步长抑制，滞后 8 样本块更新）；Linux ALSA 非阻塞读（无数据返回 `Ok(None)`，避免 stop 超时遗留线程）；Windows WASAPI 共享模式系统回环 + 麦克风（默认端点或 `audio-devices` 返回的端点 ID/序号；纯 COM FFI；按 `WAVEFORMATEXTENSIBLE` 声道掩码下混 5.1/7.1 到立体声/单声道）；MKV 独立音轨 | 合成源/重采样/混音/AEC/代码路径有单测与引擎集成测试；Windows WASAPI 格式解码单测在 `windows-latest` 通过；本机无 `/dev/snd` 且 CI runner 无真实音频端点，ALSA 与 WASAPI 实机声卡采集**未验证**；Linux 系统音频回环未实现 |
 | 封装 | 自研 MP4（fragmented `moof`/`mdat` + faststart 临时 mdat 回填 `stco`，>4GiB 使用 `co64` + largesize `mdat`）；自研 MKV（EBML、Cluster/SimpleBlock、Cues、实时回写 Duration、PCM 音轨）；PTS 归并 `Interleaver`；分段；标题/软件版本元数据；写入失败/磁盘满传播 | ffprobe/ffmpeg 零错误解码通过（fragmented/faststart MP4、MKV 视频 + 2 PCM 轨）；`co64` 分支有单测、>4GiB 实文件未端到端验证；kill -9 100 次结果见 `reports/kill9_100.txt` |
 | 引擎 | Idle/Recording/Paused/Stopping/Error 状态机；capture/encode/audio/mux 独立线程；有界通道；暂停恢复时间轴；分段；错误 finalize；重复 stop 幂等；多实例隔离；资源计数；诊断导出（脱敏） | 9 项引擎集成测试通过（含 3 次重启 × 100 次暂停/恢复、故障注入、disk-full、诊断脱敏） |
 | 截屏与图片编码 | 单帧截屏复用采集/归一化/旋转/tone-map 路径；自研 PNG（LZ77 + 固定 Huffman DEFLATE、Adler-32、CRC-32、5 种扫描行滤波器）、Baseline JPEG（YCbCr 4:4:4、标准量化/Huffman 表、quality 1..=100）、24-bit BMP（bottom-up BGR、4 字节对齐）；CLI/GUI/C ABI/Python 入口 | 单元 9 项 + 截图集成 4 项 + FFI 截图 2 项通过；开源验证：PIL 成功解码三种格式（BMP 与 PNG 逐像素一致、JPEG 平均绝对误差 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG 截屏；Windows CI `--smoke-screenshot` 与 `screenshot --source primary`。**未实现**：贴图、滚动长截图、OCR、云分享、截图历史管理 |

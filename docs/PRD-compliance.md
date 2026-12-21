@@ -89,7 +89,7 @@
 | AUD-002 采样计数 PTS（P0） | ✅ | `synthetic_audio_pts_follow_sample_count`、`sample_counting_clock_advances_exactly` 单测；引擎音频线程按采样计数生成 PTS |
 | AUD-003 重采样与格式统一（P0） | ✅ | 流式线性重采样、通道转换有单测与随机属性测试（输出帧数、样本界）；统一 S16LE PCM |
 | AUD-004 共享 MediaClock；同步偏差 P95<40ms（P0） | 🟡 | 与视频使用同一 `MediaClock` 基线；修正漂移指标（估算同一时刻两流时间轴位置，而非直接比较不同发包周期的最新 PTS）后，**90s soak P95 9.83ms（平均 0.42ms、峰值 27.94ms）**；2 小时测试未执行 |
-| AUD-005 音源选择与混音（P0） | 🟡 | 合成源、混音与独立音量单测通过；Windows WASAPI 系统回环/默认麦克风与多声道掩码下混已实现并通过交叉编译与格式/5.1/7.1 下混单测，但未在真实声卡上验证且仅支持默认端点；Linux 系统回环未实现返回 `AUDIO_UNAVAILABLE`；ALSA 非阻塞读取已实现但无 `/dev/snd` 未实机验证 |
+| AUD-005 音源选择与混音（P0） | 🟡 | 合成源、混音与独立音量单测通过；Windows WASAPI 系统回环/麦克风（默认端点或指定端点 ID/序号）与多声道掩码下混已实现并通过交叉编译、格式/5.1/7.1 下混单测与 Windows CI 枚举冒烟，但未在真实声卡上验证；Linux 系统回环未实现返回 `AUDIO_UNAVAILABLE`；ALSA 非阻塞读取已实现但无 `/dev/snd` 未实机验证 |
 | AUD-006 AEC（P1，可开关，无明显回声） | 🟡 | 1024 taps/声道鲁棒 NLMS（双讲步长抑制，滞后块更新）：48kHz 600 样本延迟衍射收敛 >12dB、双讲保持单测；`--aec` 接入引擎；无真实扬声器/麦克风声学验证 |
 | AUD-007 音频设备丢失恢复（P0） | ❌ | ALSA 读错误返回错误/安全失败；无自动重连；未做真实设备拔出测试 |
 | AUD-008 多轨输出（P1） | ✅ | MKV 写入视频 + 独立系统/麦克风 PCM 轨（track 2/3）；`tests/mux_ffmpeg.rs`、引擎集成测试、soak ffprobe 确认 3 streams |
@@ -148,7 +148,7 @@
 
 | ID | 状态 | 证据 / 缺口 |
 |---|---|---|
-| PLT-001 Windows（P0） | 🟡 | GDI 多显示器/区域/`PrintWindow` 优先窗口/软件光标、原生 Win32 GUI、GDI 中文标注、WASAPI 默认端点与多声道下混已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟、中英文标注冒烟；WASAPI 真实声卡、多屏/光标/PrintWindow 运行时待实机验证；DXGI/WGC、窗口尺寸变化重建编码器、指定音频设备、AAC/MP4、NVENC/QSV/AMF 未实现 |
+| PLT-001 Windows（P0） | 🟡 | GDI 多显示器/区域/`PrintWindow` 优先窗口/软件光标、原生 Win32 GUI、GDI 中文标注、WASAPI 默认/指定端点与多声道下混已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟、中英文标注冒烟；WASAPI 真实声卡、多屏/光标/PrintWindow 运行时待实机验证；DXGI/WGC、窗口尺寸变化重建编码器、AAC/MP4、NVENC/QSV/AMF 未实现 |
 | PLT-002 macOS（P0） | ❌ | 未实现 ScreenCaptureKit/VideoToolbox；GitHub Actions `macos-15` 已通过编译、Clippy、完整测试与合成源冒烟 |
 | PLT-003 Linux X11（P0） | ✅ | Ubuntu 22.04 x86_64 实测；VAAPI 可选未实现（不强制） |
 | PLT-004 Linux Wayland（P0） | ❌ | PipeWire Portal 未实现 |

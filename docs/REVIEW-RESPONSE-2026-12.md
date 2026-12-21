@@ -34,3 +34,7 @@
 - AEC 升级为每声道 1024-tap 鲁棒 NLMS（双讲步长抑制、预热窗、权重泄漏/限幅、滞后 8 样本块更新），引擎默认启用 1024 taps；48 kHz/600 样本延迟收敛与双讲测试通过。
 - 三档 60 帧 8 Mbps 高熵基准仍保持 8.00 Mbps，吞吐 90.50/43.20/29.42 fps。
 - 仍未补齐（不宣称商用门禁通过）：DXGI/WGC、窗口尺寸变化重建编码器、WASAPI 指定设备、AAC/MP4 音轨、B 帧/CABAC/硬件编码、交互式 GUI 标注/裁剪/贴纸/滚动长截图/OCR、真实硬件与真实桌面画质验证、2–8h 长稳、独立安全评审与法务许可核查。
+
+## 0.6.0 追加补齐（2026-12-22）
+
+- WASAPI 指定设备选择已实现：活动端点枚举（`IMMDeviceEnumerator::EnumAudioEndpoints` / `IMMDeviceCollection` / `IMMDevice::GetId`）、`AudioCaptureConfig.device` 支持端点 ID 或 1-based 序号、`rsre audio-devices` 与 `--system-device`/`--microphone-device`；Windows CI 增加枚举冒烟。真实声卡与指定端点录制仍需实机验证。

@@ -1,7 +1,8 @@
 //! Native Windows audio capture using WASAPI shared mode (raw COM FFI, no third-party crates).
 //!
 //! Supports the default render endpoint in loopback mode (`system`) and the default capture
-//! endpoint (`microphone`). Frames are decoded from the endpoint mix format into interleaved
+//! endpoint (`microphone`), or a specific active endpoint selected by stable endpoint ID (as
+//! returned by [`list_audio_devices`]) or 1-based index. Frames are decoded from the endpoint mix format into interleaved
 //! S16LE; the engine's `conform_chunk` resamples/channel-converts to the requested output format.
 
 use std::ffi::c_void;
@@ -20,6 +21,7 @@ const COINIT_MULTITHREADED: u32 = 0x0;
 const E_DATAFLOW_RENDER: i32 = 0;
 const E_DATAFLOW_CAPTURE: i32 = 1;
 const E_ROLE_CONSOLE: i32 = 0;
+const DEVICE_STATE_ACTIVE: u32 = 0x0000_0001;
 const AUDCLNT_SHAREMODE_SHARED: i32 = 0;
 const AUDCLNT_STREAMFLAGS_LOOPBACK: u32 = 0x0002_0000;
 const AUDCLNT_BUFFERFLAGS_SILENT: u32 = 0x2;
@@ -92,14 +94,25 @@ struct IUnknownVtbl {
 #[repr(C)]
 struct ImmDeviceEnumeratorVtbl {
     base: IUnknownVtbl,
-    enum_audio_endpoints: Handle,
+    enum_audio_endpoints: unsafe extern "system" fn(Handle, i32, u32, *mut Handle) -> Hr,
     get_default_audio_endpoint: unsafe extern "system" fn(Handle, i32, i32, *mut Handle) -> Hr,
+    get_device: unsafe extern "system" fn(Handle, *const u16, *mut Handle) -> Hr,
+}
+
+#[repr(C)]
+struct ImmDeviceCollectionVtbl {
+    base: IUnknownVtbl,
+    get_count: unsafe extern "system" fn(Handle, *mut u32) -> Hr,
+    get_item: unsafe extern "system" fn(Handle, u32, *mut Handle) -> Hr,
 }
 
 #[repr(C)]
 struct ImmDeviceVtbl {
     base: IUnknownVtbl,
     activate: unsafe extern "system" fn(Handle, u32, *const Guid, *mut c_void, *mut Handle) -> Hr,
+    open_property_store: Handle,
+    get_id: unsafe extern "system" fn(Handle, *mut *mut u16) -> Hr,
+    get_state: Handle,
 }
 
 #[repr(C)]
@@ -178,6 +191,107 @@ unsafe fn release(obj: &mut Handle) {
         let table = vtbl::<IUnknownVtbl>(*obj);
         (table.release)(*obj);
         *obj = ptr::null_mut();
+    }
+}
+
+fn wide_to_string(ptr: *const u16) -> String {
+    if ptr.is_null() {
+        return String::new();
+    }
+    // SAFETY: COM returns a NUL-terminated UTF-16 string owned until CoTaskMemFree.
+    let len = unsafe {
+        let mut n = 0usize;
+        while *ptr.add(n) != 0 {
+            n += 1;
+        }
+        n
+    };
+    let units = unsafe { std::slice::from_raw_parts(ptr, len) };
+    String::from_utf16_lossy(units)
+}
+
+/// Enumerate active endpoint IDs for the data flow associated with `role`.
+/// `enumerator` must be a live IMMDeviceEnumerator.
+unsafe fn enum_endpoint_ids(enumerator: Handle, flow: i32) -> Result<Vec<String>> {
+    let table = vtbl::<ImmDeviceEnumeratorVtbl>(enumerator);
+    let mut collection: Handle = ptr::null_mut();
+    let hr = (table.enum_audio_endpoints)(enumerator, flow, DEVICE_STATE_ACTIVE, &mut collection);
+    if hr < 0 || collection.is_null() {
+        return Err(hr_error("IMMDeviceEnumerator::EnumAudioEndpoints", hr));
+    }
+    let mut ids = Vec::new();
+    let result = (|| -> Result<()> {
+        let coll_table = vtbl::<ImmDeviceCollectionVtbl>(collection);
+        let mut count: u32 = 0;
+        let hr = (coll_table.get_count)(collection, &mut count);
+        if hr < 0 {
+            return Err(hr_error("IMMDeviceCollection::GetCount", hr));
+        }
+        for i in 0..count {
+            let mut device: Handle = ptr::null_mut();
+            let hr = (coll_table.get_item)(collection, i, &mut device);
+            if hr < 0 || device.is_null() {
+                return Err(hr_error("IMMDeviceCollection::GetItem", hr));
+            }
+            let dev_table = vtbl::<ImmDeviceVtbl>(device);
+            let mut id_ptr: *mut u16 = ptr::null_mut();
+            let hr = (dev_table.get_id)(device, &mut id_ptr);
+            if hr < 0 || id_ptr.is_null() {
+                let _ = release_handle(&mut device);
+                return Err(hr_error("IMMDevice::GetId", hr));
+            }
+            let id = wide_to_string(id_ptr);
+            CoTaskMemFree(id_ptr as *mut c_void);
+            let _ = release_handle(&mut device);
+            ids.push(id);
+        }
+        Ok(())
+    })();
+    let _ = release_handle(&mut collection);
+    result?;
+    Ok(ids)
+}
+
+unsafe fn release_handle(handle: &mut Handle) -> u32 {
+    if handle.is_null() {
+        return 0;
+    }
+    let table = vtbl::<IUnknownVtbl>(*handle);
+    let rc = (table.release)(*handle);
+    *handle = ptr::null_mut();
+    rc
+}
+
+/// List active WASAPI endpoint IDs for `role`. Used by the CLI `audio-devices` command and by
+/// `device` selection in [`AudioCaptureConfig`]; IDs are stable per Windows audio endpoint.
+pub fn list_audio_devices(role: WasapiRole) -> Result<Vec<String>> {
+    let flow = match role {
+        WasapiRole::System => E_DATAFLOW_RENDER,
+        WasapiRole::Microphone => E_DATAFLOW_CAPTURE,
+    };
+    // SAFETY: COM initialized on this thread only for the duration of enumeration; every
+    // returned interface is released before CoUninitialize.
+    unsafe {
+        let hr = CoInitializeEx(ptr::null_mut(), COINIT_MULTITHREADED);
+        if hr < 0 {
+            return Err(hr_error("CoInitializeEx", hr));
+        }
+        let mut enumerator: Handle = ptr::null_mut();
+        let hr = CoCreateInstance(
+            &CLSID_MMDEVICE_ENUMERATOR,
+            ptr::null_mut(),
+            CLSCTX_ALL,
+            &IID_IMMDEVICE_ENUMERATOR,
+            &mut enumerator,
+        );
+        if hr < 0 || enumerator.is_null() {
+            CoUninitialize();
+            return Err(hr_error("CoCreateInstance(MMDeviceEnumerator)", hr));
+        }
+        let ids = enum_endpoint_ids(enumerator, flow);
+        let _ = release_handle(&mut enumerator);
+        CoUninitialize();
+        ids
     }
 }
 
@@ -298,18 +412,69 @@ impl WasapiCapture {
             };
             let mut device: Handle = ptr::null_mut();
             let table = vtbl::<ImmDeviceEnumeratorVtbl>(self.enumerator);
-            let hr = (table.get_default_audio_endpoint)(
-                self.enumerator,
-                flow,
-                E_ROLE_CONSOLE,
-                &mut device,
-            );
-            if hr < 0 || device.is_null() {
-                self.release_com();
-                return Err(hr_error(
-                    "GetDefaultAudioEndpoint (no default audio endpoint)",
-                    hr,
-                ));
+            let requested = self
+                .config
+                .as_ref()
+                .and_then(|c| c.device.as_deref())
+                .map(str::trim)
+                .filter(|d| !d.is_empty())
+                .map(str::to_owned);
+            if let Some(requested) = requested {
+                let ids = match enum_endpoint_ids(self.enumerator, flow) {
+                    Ok(ids) => ids,
+                    Err(e) => {
+                        self.release_com();
+                        return Err(e);
+                    }
+                };
+                let selected = if let Ok(index) = requested.parse::<usize>() {
+                    if index >= 1 && index <= ids.len() {
+                        Some(ids[index - 1].clone())
+                    } else {
+                        None
+                    }
+                } else {
+                    ids.iter()
+                        .find(|id| id.eq_ignore_ascii_case(&requested))
+                        .cloned()
+                };
+                let selected = match selected {
+                    Some(id) => id,
+                    None => {
+                        self.release_com();
+                        return Err(RsreError::audio(
+                            ErrorCode::AudioUnavailable,
+                            format!(
+                                "WASAPI audio device '{requested}' was not found among {} active endpoint(s); run `rsre audio-devices {}` to list IDs",
+                                ids.len(),
+                                match self.role {
+                                    WasapiRole::System => "system",
+                                    WasapiRole::Microphone => "microphone",
+                                }
+                            ),
+                        ));
+                    }
+                };
+                let wide: Vec<u16> = selected.encode_utf16().chain(std::iter::once(0)).collect();
+                let hr = (table.get_device)(self.enumerator, wide.as_ptr(), &mut device);
+                if hr < 0 || device.is_null() {
+                    self.release_com();
+                    return Err(hr_error("IMMDeviceEnumerator::GetDevice", hr));
+                }
+            } else {
+                let hr = (table.get_default_audio_endpoint)(
+                    self.enumerator,
+                    flow,
+                    E_ROLE_CONSOLE,
+                    &mut device,
+                );
+                if hr < 0 || device.is_null() {
+                    self.release_com();
+                    return Err(hr_error(
+                        "GetDefaultAudioEndpoint (no default audio endpoint)",
+                        hr,
+                    ));
+                }
             }
             self.device = device;
 
@@ -683,12 +848,6 @@ impl AudioCapture for WasapiCapture {
 
     fn configure(&mut self, config: &AudioCaptureConfig) -> Result<()> {
         config.validate()?;
-        if config.device.as_deref().is_some_and(|d| !d.is_empty()) {
-            return Err(RsreError::audio(
-                ErrorCode::AudioUnavailable,
-                "selecting a specific WASAPI device is not implemented; leave the device unset to use the Windows default endpoint",
-            ));
-        }
         self.config = Some(config.clone());
         Ok(())
     }

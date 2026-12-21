@@ -50,6 +50,7 @@ ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,si
 | `--interleave-ms N` | 200 | 音视频交错 hold-back（≤2000ms） |
 | `--audio off\|synthetic\|system\|microphone\|system+mic` | off | `system` 在 Linux 上会返回 `AUDIO_UNAVAILABLE`（回环未实现）；`microphone` 走 ALSA；音频**仅支持 MKV** |
 | `--sample-rate N` / `--channels N` | 48000 / 2 | 8k..=192k；1 或 2 声道 |
+| `--system-device ID\|N` / `--microphone-device ID\|N` | 系统默认端点 | Windows WASAPI 端点 ID（`rsre audio-devices [system\|microphone]` 输出）或 1-based 序号；非 Windows 平台忽略设备选择仅作用于 WASAPI |
 | `--aec` | 关 | `system+mic` 时对麦克风做 1024-tap/声道鲁棒 NLMS 回声消除（双讲步长抑制；合成回声路径单测通过，未做真实声学验证） |
 | `--separate-tracks` | 关 | 系统/麦克风写成两条独立 PCM 轨（track 2/3） |
 | `--system-gain F` / `--microphone-gain F` | 1.0 | 0.0..=4.0 |
@@ -108,7 +109,7 @@ fn main() -> rsre::Result<()> {
 | Linux X11 | 已实现并实测（x86_64；Ubuntu 22.04）；需要 `DISPLAY` 与可访问的 X 显示（本地 socket 或 Xauthority） |
 | Linux Wayland | **未实现**：`WAYLAND_DISPLAY` 下没有 PipeWire Portal 采集；仅可显式用 `--source synthetic` 或 XWayland 的 X11 `DISPLAY` |
 | Linux 系统音频 | **未实现**（PulseAudio/PipeWire monitor 回环）；`--audio system` 返回 `AUDIO_UNAVAILABLE`；麦克风走 ALSA，需 libasound 与捕获设备 |
-| Windows | GDI 多显示器/虚拟桌面区域/`PrintWindow` 优先窗口采集、软件光标合成、原生 Win32 GUI 录屏/截屏、GDI 中文标注字体、WASAPI 默认端点音频与多声道下混已实现；**未实现** DXGI/WGC、窗口尺寸变化重建编码器、WASAPI 指定设备、硬件编码 |
+| Windows | GDI 多显示器/虚拟桌面区域/`PrintWindow` 优先窗口采集、软件光标合成、原生 Win32 GUI 录屏/截屏、GDI 中文标注字体、WASAPI 默认/指定端点音频与多声道下混已实现；**未实现** DXGI/WGC、窗口尺寸变化重建编码器、硬件编码 |
 | macOS | **未实现**（无 ScreenCaptureKit/VideoToolbox） |
 
 特性裁剪：`x11` 同时受 `target_os = "linux"` 与 `feature = "x11"` 门控，非 Linux 目标不会编译 X11 模块并返回 `BACKEND_UNSUPPORTED`；`h264`/`mp4`/`mkv`/`ffi` 也可独立关闭。其他平台：ALSA 通过运行时 `dlopen("libasound.so.2")` 加载，代码未在 Windows/macOS 编译验证。
@@ -134,5 +135,5 @@ fn main() -> rsre::Result<()> {
 
 - 停止超时不是强制终止线程：`join_bounded` 超时后仅放弃等待（线程被分离），因此实现上保证每个阻塞点有界；文档不宣称强制终止能力。
 - 分辨率/旋转/DPI 运行中变化（FRM-005）：X11 目标几何变化时重新查询；但**编码器不会在运行中安全重建/分段**，若画面尺寸变化导致编码器 `submit` 失败，将走错误收尾（既有文件可播放）；窗口几何被重新查询后归一化尺寸变化同样会触发编码器错误。
-- 真实设备热插拔恢复、权限撤销后自动恢复、GPU 零拷贝/降级阶梯、HDR 实采与编码、B 帧、AAC/Opus、WebM、Linux 系统音频回环与 macOS 音频：未实现；Windows WASAPI 默认端点回环/麦克风已实现但真实声卡未验证。
+- 真实设备热插拔恢复、权限撤销后自动恢复、GPU 零拷贝/降级阶梯、HDR 实采与编码、B 帧、AAC/Opus、WebM、Linux 系统音频回环与 macOS 音频：未实现；Windows WASAPI 默认/指定端点回环/麦克风已实现但真实声卡未验证。
 - 详细逐项状态见 [PRD-compliance.md](PRD-compliance.md)。

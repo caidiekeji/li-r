@@ -6,7 +6,7 @@
 
 | 项目 | 审计结果 |
 |---|---|
-| 第三方 Rust crate | **无**。`Cargo.toml` 仅有 `[package]`、`[lib]`、`[[bin]]`、`[features]`、`[profile.*]`；`Cargo.lock` 仅含 `rsre 0.5.0`。无构建脚本 `build.rs`，无 proc-macro。 |
+| 第三方 Rust crate | **无**。`Cargo.toml` 仅有 `[package]`、`[lib]`、`[[bin]]`、`[features]`、`[profile.*]`；`Cargo.lock` 仅含 `rsre 0.6.0`。无构建脚本 `build.rs`，无 proc-macro。 |
 | 运行时动态库（release `rsre` / `librsre.so` 的 `ldd`） | `libc.so.6`、`libm.so.6`、`libgcc_s.so.1`、`linux-vdso.so.1`、动态链接器；均为系统/编译器运行库。 |
 | 运行期可选加载 | `audio::alsa` 在首次配置麦克风源时 `dlopen("libasound.so.2")` + `dlsym` 解析 ALSA 符号；库不存在时返回 `AudioUnavailable`。`unicode_font` 在 Linux/macOS 需要渲染非 ASCII 标注文字时 `dlopen("libfreetype.so.6" / "libfreetype.6.dylib")` 并解析 FreeType 2 符号；不随本项目分发 FreeType 二进制，库/字体缺失或字形缺失时显式返回 `InvalidConfig`。Windows 该路径改用系统 GDI（`gdi32/user32`），不依赖 FreeType。 |
 | 测试/脚本外部工具 | `ffmpeg` / `ffprobe` 4.4.2 仅作为测试 oracle 与脚本验证工具（`tests/h264_ffmpeg.rs`、`tests/mux_ffmpeg.rs`、`tests/engine_recording.rs`、`scripts/chaos_kill9.sh`、`scripts/soak_test.sh`），**不在引擎运行链路**；`cc` 用于编译 C 示例；`python3` 用于 FFI 示例。 |
@@ -22,8 +22,8 @@
 | 屏幕捕获（Windows） | GDI 多显示器枚举与采集、`PrintWindow` 优先的窗口采集、`CursorMode::Visible` 软件光标合成；不提升权限 | 窗口被遮挡时 `PrintWindow` 是否返回窗口自身内容取决于目标程序，失败回退 `BitBlt` 会抓到上层内容；窗口尺寸/显示器拓扑变化时停止录制 |
 | 屏幕捕获（Linux X11） | 使用现有 `DISPLAY` 连接与 `~/.Xauthority` cookie；不提升权限、不安装守护进程、不修改系统配置 | X11 传统模型下任何能连接显示服务的客户端均可读取屏幕；无独立授权弹窗（X11 限制）。Wayland 的 Portal 权限流程**未实现** |
 | 麦克风 | 仅在 `--audio microphone/system+mic` 时通过 ALSA 打开默认/指定采集设备（`S16_LE`，由配置决定采样率/声道） | 不访问摄像头、定位、通讯录等无关资源；无设备时安全失败 |
-| 系统音频回环 | Windows：WASAPI 共享模式默认输出端点回环已实现（需用户选择音频，仅默认端点）；Linux：**未实现**（返回 `AudioUnavailable`）；macOS：未实现 | Windows 不请求管理员权限；默认输出端点由系统音频服务管理；真实声卡采集未在 CI 验证 |
-| Windows 屏幕/窗口/麦克风 | GDI 主屏/区域/顶层窗口矩形采集；WASAPI 默认麦克风；不提升权限；仅在用户启动录制、截屏或枚举窗口时访问 | 窗口采集是主屏截图矩形，被遮挡时会抓到上层内容；无自动恢复；窗口最小化/关闭/尺寸变化时返回明确错误 |
+| 系统音频回环 | Windows：WASAPI 共享模式默认或指定输出端点回环已实现（需用户选择音频；`audio-devices` 枚举，设备参数支持 ID/序号）；Linux：**未实现**（返回 `AudioUnavailable`）；macOS：未实现 | Windows 不请求管理员权限；默认输出端点由系统音频服务管理；真实声卡采集未在 CI 验证 |
+| Windows 屏幕/窗口/麦克风 | GDI 主屏/区域/顶层窗口矩形采集；WASAPI 默认或指定麦克风；不提升权限；仅在用户启动录制、截屏或枚举窗口时访问 | 窗口采集是主屏截图矩形，被遮挡时会抓到上层内容；无自动恢复；窗口最小化/关闭/尺寸变化时返回明确错误 |
 | 截屏与图片编码 | 复用同一采集权限边界，仅写入用户明确指定的输出路径；PNG/JPEG/BMP 编码器完全自研（无 libpng/libjpeg），有尺寸上限 16384×16384 与缓冲区长度校验 | 无贴图/滚动截图/OCR/云上传；覆盖已有文件由 CLI/GUI 保存对话框（覆盖提示）负责；Windows 区域奇数尺寸显式报错而非静默裁剪 |
 | 截图标注引擎 | 像素光栅化在内存完成，不访问网络；ASCII 用内置矢量字体；非 ASCII 在 Linux/macOS 运行期 `dlopen` 系统 FreeType 并读取系统字体文件（或 `RSRE_FONT_PATH`/`--font`），在 Windows 用 GDI 系统字体；所有尺寸/缩放/坐标/颜色先校验再渲染，绘制裁剪到图像边界 | 支持中文汉字；彩色 emoji 字体、缺字、缺少 FreeType/字体显式报错；无交互式 GUI 编辑器；标注结果只随用户指定输出文件落盘 |
 | 文件写入 | 仅写入用户指定的输出路径、分段路径、日志文件与诊断目录；faststart 临时文件同目录 `.rsre-mdat.tmp`（结束后清理/重命名逻辑见 `mp4.rs`） | 不做目录遍历或后台文件收集 |

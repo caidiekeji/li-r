@@ -60,7 +60,7 @@
 | 合成双音源（440Hz 系统 / 660Hz 麦克风，可独立轨） | ✅ | 单测 + 引擎/CLI/soak；`audio_samples`、采样计数 PTS 单测 |
 | 麦克风（Linux ALSA `libasound.so.2` 动态加载，S16LE） | 🟡 仅 Linux 编译；本机无 `/dev/snd`，未能实机采集验证；macOS 返回 `AUDIO_UNAVAILABLE`（Windows 走 WASAPI） | `tests/robustness.rs` 仅覆盖无设备/安全路径；真实采集未验证 |
 | 系统音频（Linux PulseAudio/PipeWire monitor） | ❌ | 返回 `AUDIO_UNAVAILABLE` |
-| Windows WASAPI（系统回环 + 默认麦克风，多声道掩码下混 stereo/mono，PCM S16LE in MKV） | 🟡 纯 COM FFI 已实现并通过交叉编译与格式/5.1/7.1 下混单测；CI runner 无真实音频端点，实际声卡采集未验证；仅默认端点，不支持指定设备 | `src/audio/wasapi.rs` 解码与下混单测；GUI/CLI 音频路径依赖真实设备实测 |
+| Windows WASAPI（系统回环 + 麦克风，默认或指定端点，多声道掩码下混 stereo/mono，PCM S16LE in MKV） | 🟡 纯 COM FFI 已实现并通过交叉编译、格式/5.1/7.1 下混单测与 Windows CI `audio-devices` 枚举冒烟；CI runner 无真实音频端点，实际声卡采集与指定端点录制未验证 | `src/audio/wasapi.rs` 解码与下混单测；GUI/CLI 音频路径依赖真实设备实测 |
 | macOS ScreenCaptureKit audio | ❌ | 未实现；macOS 麦克风/系统音频请求返回 `AUDIO_UNAVAILABLE` |
 | 重采样/通道转换/混音/削波 | ✅ | 单元 + 随机属性测试 |
 | 1024-tap 鲁棒 NLMS AEC | 🟡 48kHz/600 样本延迟收敛 >12dB，双讲近端语音保持；无真实声学/设备验证 | `audio::pcm::tests::aec_*` |

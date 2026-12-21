@@ -22,6 +22,7 @@ USAGE:\n\
   rsre record [OPTIONS]\n\
   rsre displays [--display :99]\n\
   rsre windows [--display :99]\n\
+  rsre audio-devices [system|microphone]\n\
   rsre capabilities\n\
   rsre diagnose <DIR>\n\
   rsre --version\n\
@@ -46,6 +47,8 @@ RECORD OPTIONS:\n\
       --sample-rate N          Audio sample rate (default 48000)\n\
       --channels N             1 or 2 (default 2)\n\
       --aec                    Enable NLMS echo cancellation (requires system+mic)\n\
+      --system-device ID|N     WASAPI system endpoint ID or 1-based index (Windows; default endpoint if unset)\n\
+      --microphone-device ID|N WASAPI microphone endpoint ID or 1-based index (Windows)\n\
       --separate-tracks        Write system and microphone as separate MKV tracks\n\
       --system-gain F          System audio gain 0.0..=4.0 (default 1.0)\n\
       --microphone-gain F      Microphone gain 0.0..=4.0 (default 1.0)\n\
@@ -308,6 +311,8 @@ fn record(args: Vec<String>) -> i32 {
                         .parse()
                         .map_err(|_| "invalid --channels".to_owned())?
                 }
+                "--system-device" => cfg.audio.system_device = Some(need(&arg)?),
+                "--microphone-device" => cfg.audio.microphone_device = Some(need(&arg)?),
                 "--aec" => cfg.audio.aec = true,
                 "--no-aec" => cfg.audio.aec = false,
                 "--separate-tracks" => cfg.audio.separate_tracks = true,
@@ -711,6 +716,40 @@ fn windows(args: Vec<String>) -> i32 {
     }
 }
 
+fn audio_devices(args: Vec<String>) -> i32 {
+    let role = args.first().map(String::as_str).unwrap_or("system");
+    if args.len() > 1 || !matches!(role, "system" | "microphone") {
+        eprintln!("usage: rsre audio-devices [system|microphone]");
+        return 2;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let wasapi_role = if role == "system" {
+            rsre::audio::wasapi::WasapiRole::System
+        } else {
+            rsre::audio::wasapi::WasapiRole::Microphone
+        };
+        match rsre::audio::wasapi::list_audio_devices(wasapi_role) {
+            Ok(ids) => {
+                for (i, id) in ids.iter().enumerate() {
+                    println!("{}\t{}", i + 1, id);
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                1
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = role;
+        eprintln!("error: WASAPI audio-device enumeration is only available on Windows");
+        1
+    }
+}
+
 fn capabilities() -> i32 {
     let encoders = rsre::encode::video_encoder_capabilities();
     let mut enc_json = Vec::new();
@@ -809,6 +848,7 @@ fn main() {
         "annotate" => screenshot_command(args, true),
         "displays" => displays(args),
         "windows" => windows(args),
+        "audio-devices" => audio_devices(args),
         "capabilities" => capabilities(),
         "diagnose" => diagnose(args),
         other => {

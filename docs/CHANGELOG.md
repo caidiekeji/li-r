@@ -2,6 +2,18 @@
 
 本文件记录 rsre 的公共 API 与可观察行为变化。格式参考 Keep a Changelog，版本遵循 SemVer（当前为 0.y，破坏性变更前会在此说明）。
 
+## [0.6.0] - 2026-12-22
+
+### Added
+
+- WASAPI 指定端点选择：`IMMDeviceEnumerator::EnumAudioEndpoints`/`IMMDeviceCollection`/`IMMDevice::GetId` 枚举活动端点；`AudioCaptureConfig.device`（`system_device`/`microphone_device`）支持端点 ID（大小写不敏感）或 1-based 序号，找不到时返回明确 `AUDIO_UNAVAILABLE`。
+- CLI 新增 `rsre audio-devices [system|microphone]` 与录制参数 `--system-device`/`--microphone-device`；Windows CI 增加枚举冒烟。
+- 文档同步指定设备能力与“真实声卡仍未实机验证”的限制。
+
+### Changed
+
+- 版本号 `0.5.0` → `0.6.0`。
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
