@@ -14,7 +14,7 @@
 
 - 功能需求（7.1–7.13）：共 100 条。✅ 41 条、🟡 41 条、❌ 18 条（按各表状态列首个标记计数，标注“🟡/❌”的条目计入 🟡；逐条见下）。
 - 交付物（4.5）：核心 crate ✅；rustdoc（可生成）🟡 未逐项评审；用户指南 ✅；集成示例 🟡；测试套件 🟡；基准套件 ✅（数据未达标）；兼容性矩阵 🟡（文档有，覆盖不足）；性能报告 ✅；安全与许可证报告 🟡（LICENSE 全文已补；缺独立评审）。
-- 发布门禁（9.5）：**不通过**（三平台 CI、8h 长稳、性能目标、兼容矩阵、独立评审均未满足；仅 100 次 kill -9 在本场景通过）。
+- 发布门禁（9.5）：**不通过**（8h 长稳、性能目标、兼容矩阵、独立评审未满足；三平台 CI 与 100 次 kill -9 本场景已满足）。
 
 ## 7.1 捕获（CAP）
 
@@ -140,7 +140,7 @@
 
 | ID | 状态 | 证据 / 缺口 |
 |---|---|---|
-| PLT-001 Windows（P0） | 🟡 | GDI 主屏/区域/顶层窗口矩形捕获、原生 Win32 GUI（`rsre-gui.exe`）与 WASAPI 系统回环/默认麦克风已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟与隐藏 GUI 录制冒烟（run `50629810111`），WASAPI 真实声卡未验证；DXGI/WGC、多屏、指定音频设备、NVENC/QSV/AMF 未实现 |
+| PLT-001 Windows（P0） | 🟡 | GDI 主屏/区域/顶层窗口矩形捕获、原生 Win32 GUI（`rsre-gui.exe`）与 WASAPI 系统回环/默认麦克风已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟与隐藏 GUI 录制冒烟（见 `.github/workflows/ci.yml`），WASAPI 真实声卡未验证；DXGI/WGC、多屏、指定音频设备、NVENC/QSV/AMF 未实现 |
 | PLT-002 macOS（P0） | ❌ | 未实现 ScreenCaptureKit/VideoToolbox；GitHub Actions `macos-latest` 已通过交叉编译、库测试与合成源冒烟 |
 | PLT-003 Linux X11（P0） | ✅ | Ubuntu 22.04 x86_64 实测；VAAPI 可选未实现（不强制） |
 | PLT-004 Linux Wayland（P0） | ❌ | PipeWire Portal 未实现 |
@@ -175,7 +175,7 @@
 |---|---|---|
 | TEST-001 确定性测试（时钟/模拟后端/编码器/封装器注入） | ✅ | `SyntheticClock`、`Engine::with_clock`、`with_capture_factory`、`SyntheticBackend` 故障、`MemorySink`、`FailingSink`；真实自研编码器用于确定性测试（无 mock 编码器） |
 | TEST-002 策略测试（三种 overflow + PTS 归并） | ✅ | router 单测 + properties + `Interleaver` 单测 |
-| TEST-003 跨平台 CI（三平台构建+测试） | ✅ | `.github/workflows/ci.yml` 在 Ubuntu 22.04 / Windows / macOS 执行 release 构建与库测试；run `50620303298` 三平台全部 success，Windows 含真实 GDI 主屏捕获冒烟 |
+| TEST-003 跨平台 CI（三平台构建+测试） | ✅ | `.github/workflows/ci.yml` 在 Ubuntu 22.04 / Windows / macOS 执行 release 构建与完整测试（含 FFmpeg oracle）、严格 Clippy 与 Rustdoc/MSRV 检查；Windows 含真实 GDI 主屏捕获、GUI 冒烟与隐藏 GUI 录制冒烟 |
 | TEST-004 性能基准与回归检测（P0） | 🟡 | `rsre-bench` + `reports/performance.json` 已运行并出报告；新增 `scripts/perf_gate.py` 与 `reports/performance_baseline.json` 做 >5% 回归比较（手工执行，未接入强制 CI 阻断）；性能目标未达标 |
 | TEST-005 长稳测试 8 小时（P0） | ❌ | 仅运行 90 秒 soak（`reports/soak_90s.txt`，无丢帧、RSS 峰值约 5.3MB、可解码、音画漂移 P95 9.83ms）；8h 未执行 |
 | TEST-006 兼容性矩阵（P0） | 🟡 | `docs/compatibility-matrix.md` 已列出实测矩阵与未实现项；未覆盖 OS×GPU×编码器×容器全组合（大量组合不存在） |
@@ -199,11 +199,11 @@
 | 8.2 音画同步 P95 <40ms（2 小时） | 🟡 | 90s 合成源 P95 9.83ms 达标；2h 未测 |
 | 8.2 错误恢复成功率 >95% | ❌ 未测量 | 无自动恢复路径 |
 | 8.2 停止耗时 <2s | 🟡 | 1.9s 预算与测试断言通过；无分布统计/超时注入 |
-| 8.3 兼容性（OS/GPU/编码器/容器/工具链/架构） | ❌ | 仅 Ubuntu 22.04 x86_64 X11；其余见兼容性矩阵 |
-| 8.3 Rust MSRV | 🟡 | 声明 `rust-version=1.80`；实测工具链 1.100.1，1.80 未验证 |
+| 8.3 兼容性（OS/GPU/编码器/容器/工具链/架构） | 🟡 | Linux X11、Windows GDI/WASAPI（CI 编译与主屏捕获/GUI 冒烟）、macOS 编译与合成源录制冒烟已进 CI；DXGI/WGC、macOS 原生采集、多架构与全组合见兼容性矩阵 |
+| 8.3 Rust MSRV | ✅ | 声明 `rust-version=1.80`；CI `msrv` 任务用 Rust 1.80.0 验证 `cargo check --all-targets --all-features` |
 | 8.4 不上传/权限最小化/日志脱敏/遥测关闭/依赖审计 | 🟡 | 前三项与遥测关闭已实现并测试（权限最小化为平台限制）；零第三方依赖且已提供 LICENSE 全文，缺独立评审 |
 | 8.5 trait 边界/unsafe 集中/单测覆盖>70%/API 文档示例/变更日志/注入/共享契约测试 | 🟡 | trait 边界与注入 ✅；unsafe 集中有 SAFETY ✅；文档/变更日志/示例 ✅（GUI 未运行）；**覆盖率未用工具测量，不能声称 >70%**；**平台实现未共享同一套契约测试**（X11 与合成各有测试） |
-| 8.6 feature 裁剪/依赖受控/锁文件/增量编译<30s | 🟡 | 第三方依赖 0、锁文件提交；`x11/h264/mp4/mkv/ffi` 均已按 feature 实际裁剪并进入 CI 特性矩阵；增量 debug 构建实测数秒，release 全量耗时未记录、无 30s 门禁，非 Linux 平台未编译验证 |
+| 8.6 feature 裁剪/依赖受控/锁文件/增量编译<30s | 🟡 | 第三方依赖 0、锁文件提交；`x11/h264/mp4/mkv/ffi` 均已按 feature 实际裁剪并进入 CI 特性矩阵；增量 debug 构建实测数秒，release 全量耗时未记录、无 30s 门禁；三平台 `cargo check --all-targets --all-features` 已进 CI |
 
 ## 9. 交付物核对（4.5 / 9.4）
 
@@ -212,8 +212,8 @@
 | 核心 crate `rsre` | ✅ | `Cargo.toml` 零第三方依赖；`rlib/cdylib/staticlib` |
 | API 文档（rustdoc + 架构说明 + 错误码说明） | 🟡 | `docs/architecture.md`、`docs/error-codes.md` 已完成；rustdoc 可通过 `cargo doc --no-deps` 生成，但公共项文档覆盖未逐项评审 |
 | 用户指南 | ✅ | `docs/user-guide.md`（快速开始/配置/平台差异/故障排查） |
-| 集成示例（CLI/桌面/多显示器/分段） | 🟡 | 四类均存在；桌面 GUI 仅 `py_compile`，多显示器仅单屏实跑 |
-| 测试套件（单元/属性/集成/长稳/模糊/混沌） | 🟡 | 单元 56、属性 5、集成 9+3+3+2+1、畸形输入 4、90s 长稳、100 次 kill -9；缺 8h 长稳、覆盖率引导 fuzzing、真实权限撤销/拔出端到端 |
+| 集成示例（CLI/桌面/多显示器/分段） | 🟡 | 四类均存在；桌面 GUI 为原生 Win32 `rsre-gui.exe`（Windows CI 构造与隐藏录制冒烟通过），多显示器仅单屏实跑 |
+| 测试套件（单元/属性/集成/长稳/模糊/混沌） | 🟡 | 单元 56、集成 28（含属性、FFmpeg oracle、场景突变、封装、鲁棒性、X11）、90s 长稳、100 次 kill -9；缺 8h 长稳、覆盖率引导 fuzzing、真实权限撤销/拔出端到端 |
 | 基准套件（1080p60/1440p60/4K60 + 回归报告） | 🟡 | `rsre-bench` + `reports/performance.json` + `docs/performance-report.md` + `scripts/perf_gate.py` 5% 回归比较；未接入强制 CI 阻断 |
 | 兼容性矩阵 | 🟡 | `docs/compatibility-matrix.md`；未实现平台/组合标 ❌，非全组合验证通过 |
 | 性能报告（CPU/GPU/内存/延迟/丢帧/同步） | 🟡 | `docs/performance-report.md`；内存/丢帧/编码延迟/同步有实测，CPU%/GPU%/端到端延迟未测且性能目标未达 |
@@ -234,4 +234,4 @@
 | 文档、示例、变更日志完整 | 🟡 | 文档/变更日志已写；GUI 示例未运行验证；rustdoc 未逐项评审 |
 | 无未修复 P0/P1 缺陷 | ❌ | 已知 P0/P1 缺口（性能、音画漂移、平台/编码器缺失、FRM-005、热插拔、系统音频等）未关闭 |
 
-**因此本版本 0.1.0 不得标记为“可发布/完整满足 PRD”。** 若要继续推进到 PRD 完整交付，优先级最高的缺口为：三平台采集/硬件编码与降级阶梯、系统音频回环与 AAC/Opus、运行中分辨率变化安全重建、性能（H.264 编码吞吐/码控/关键帧体积/音频调度）、8h 长稳与三平台 CI、许可证文件与独立评审。
+**因此本版本 0.1.0 不得标记为“可发布/完整满足 PRD”。** 若要继续推进到 PRD 完整交付，优先级最高的缺口为：三平台采集/硬件编码与降级阶梯、系统音频回环与 AAC/Opus、运行中分辨率变化安全重建、性能（H.264 编码吞吐/码控/关键帧体积/音频调度）、8h 长稳、真实硬件兼容矩阵与独立评审（三平台 CI 已接入）。

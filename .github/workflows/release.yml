@@ -22,7 +22,7 @@ jobs:
             package_os: macos
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build release
         run: cargo build --release --all-targets
@@ -38,7 +38,7 @@ jobs:
       - name: Package release archive
         run: python3 scripts/package_release.py --os ${{ matrix.package_os }}
       - name: Upload release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.package_os }}
           path: release-artifacts/*
@@ -47,9 +47,9 @@ jobs:
     needs: build
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download release archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-artifacts
           pattern: release-*

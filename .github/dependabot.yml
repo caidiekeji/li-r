@@ -5,3 +5,7 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # `@1.80.0` pins the MSRV check toolchain, not a semver release of the action;
+      # `@stable` is used by all other jobs.
+      - dependency-name: "dtolnay/rust-toolchain"

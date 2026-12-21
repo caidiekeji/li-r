@@ -16,7 +16,7 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -25,7 +25,7 @@ jobs:
       - name: Run CI
         run: bash scripts/ci.sh
       - name: Upload Linux binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rsre-linux-x86_64
           path: |
@@ -38,7 +38,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -84,7 +84,7 @@ jobs:
           Copy-Item scripts/windows/WINDOWS-README.txt dist/
           Compress-Archive -Path dist\* -DestinationPath rsre-windows-portable.zip -Force
       - name: Upload Windows portable app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rsre-windows-x86_64
           path: dist/*
@@ -92,7 +92,7 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -110,7 +110,7 @@ jobs:
           ./target/release/rsre record --source synthetic:320x180 --fps 10 --duration 1 --output smoke.mp4
           test -s smoke.mp4
       - name: Upload macOS binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rsre-macos
           path: |
@@ -123,7 +123,7 @@ jobs:
   msrv:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.80.0
       - name: Check MSRV 1.80
         run: cargo check --all-targets --all-features

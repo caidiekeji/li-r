@@ -12,7 +12,7 @@
 
 ## 快速开始
 
-环境：Linux（Ubuntu 22.04+，x86_64）、Rust stable（实测 rustc 1.100.1；`Cargo.toml` 声明 MSRV 1.80，但未用 1.80 工具链实测）、X11 显示（`DISPLAY`）。
+环境：Linux（Ubuntu 22.04+，x86_64）、Rust stable（实测 rustc 1.100.1；`Cargo.toml` 声明 MSRV 1.80，已由 CI 的 `msrv` 任务用 Rust 1.80.0 验证 `cargo check --all-targets --all-features`）、X11 显示（`DISPLAY`）。
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"

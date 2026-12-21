@@ -9,7 +9,7 @@
 | Ubuntu 22.04 x86_64（内核 6.6.95，Xvfb `:99.0` 1920×1080 + Openbox + Chromium 窗口） | X11 手写协议（RandR 1.5、GetImage、软件光标、tile 脏区） | ✅ 显示器/区域/窗口 | `tests/x11_capture.rs` 2 项通过；`rsre displays/windows` 真实枚举；CLI `--source primary` 录制 1920×1080，ffmpeg 解码零错误；`examples/multi_monitor` 录制 `display:0` 通过 |
 | Ubuntu 22.04 x86_64 | 合成后端 `SyntheticBackend` | ✅ | 单元、引擎 9 项、CLI、FFI、C、Python、soak、kill-9 全部基于此或混用 |
 | Linux Wayland | PipeWire Portal | ❌ | 未实现；`WAYLAND_DISPLAY` 下无采集路径 |
-| Windows x86_64 | GDI 原生主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（DXGI/WGC、多屏、硬件光标未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre-gui.exe --smoke` 与隐藏 `--smoke-record` GUI 录制冒烟（run `50629810111` 通过）；GUI 未在个人 Windows 机器人工验证 |
+| Windows x86_64 | GDI 原生主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（DXGI/WGC、多屏、硬件光标未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre-gui.exe --smoke` 与隐藏 `--smoke-record` GUI 录制冒烟（见 `.github/workflows/ci.yml` 的 `windows` 任务）；GUI 未在个人 Windows 机器人工验证 |
 | macOS 12+ Apple Silicon/Intel | 原生 ScreenCaptureKit 未实现；合成后端可用 | 🟡 | 代码按平台条件编译，GitHub Actions `macos-latest` 执行 release 构建、库测试与合成源录制；原生采集请求返回 `BACKEND_UNSUPPORTED` |
 | Linux ARM64 | X11 | 🟡 | 代码无 x86 专用指令/内联汇编，但未在 ARM64 构建或实机验证 |
 | 无 GPU 环境 | 纯 CPU 采集/编码 | ✅ | 本机无 `/dev/dri`，全部路径纯 CPU 运行（含 X11 软件路径） |
@@ -68,7 +68,7 @@
 | 项 | 状态 |
 |---|---|
 | Rust stable（实测 1.100.1，2026-11-25 构建） | ✅ |
-| MSRV 1.80（`Cargo.toml` `rust-version`） | 🟡 声明但未用 1.80 工具链实际构建验证 |
+| MSRV 1.80（`Cargo.toml` `rust-version`） | ✅ CI `msrv` 任务用 Rust 1.80.0 执行 `cargo check --all-targets --all-features` |
 | `x86_64-unknown-linux-gnu` | ✅ 实测 |
 | ARM64 | ❌ 未构建/未验证 |
 | `cargo check --all-targets --no-default-features` | ✅ 可编译且无警告；`x11/h264/mp4/mkv/ffi` 均实际条件编译，单特性构建与单元测试通过（CI 矩阵）；关闭模块时工厂返回明确错误 |
