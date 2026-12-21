@@ -16,10 +16,13 @@ jobs:
         include:
           - os: ubuntu-22.04
             package_os: linux
+            python: python3
           - os: windows-latest
             package_os: windows
+            python: python
           - os: macos-15
             package_os: macos
+            python: python3
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -45,7 +48,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-record failed" }
           if (($guiRec -join "`n") -notmatch "GUI_RECORD_SMOKE_OK") { throw "rsre-gui record smoke marker missing: $guiRec" }
       - name: Package release archive
-        run: python3 scripts/package_release.py --os ${{ matrix.package_os }}
+        run: ${{ matrix.python }} scripts/package_release.py --os ${{ matrix.package_os }}
       - name: Upload release archive
         uses: actions/upload-artifact@v7
         with:
