@@ -3,7 +3,7 @@
 //! Integration tests for the multi-threaded engine using deterministic synthetic sources.
 
 use std::fs;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rsre::config::{
@@ -69,16 +69,23 @@ fn probe_json(path: &std::path::Path) -> String {
 }
 
 fn decode_clean(path: &std::path::Path) {
-    // FFmpeg 4.4 uses `-vsync 0`; FFmpeg 8 removed it in favor of `-fps_mode passthrough`.
-    // Passthrough checks container/codec timestamps without CFR frame duplication.
+    // Decode every frame to rawvideo instead of the null muxer: the null muxer
+    // rescales to a coarse 1/fps timebase, which can emit spurious duplicate-DTS
+    // warnings when capture timestamps jitter slightly.
     let run = |sync_args: &[&str]| {
         Command::new("ffmpeg")
             .args(["-v", "error", "-i"])
             .arg(path)
             .args(sync_args)
-            .args(["-f", "null", "-"])
-            .output()
+            .args([
+                "-map", "0:v:0", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
             .expect("run ffmpeg")
+            .wait_with_output()
+            .expect("wait ffmpeg")
     };
     let first = run(&["-vsync", "0"]);
     let out = if !first.status.success()

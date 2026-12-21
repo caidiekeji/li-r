@@ -4,7 +4,7 @@
 //! FFmpeg is only an external verification oracle in tests; the engine never calls it.
 
 use std::fs;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use rsre::audio::{encode_pcm_packet, AudioChunk, EncodedAudioPacket};
 use rsre::config::{AudioCodec, ContainerFormat, Mp4Mode, VideoCodec, VideoProfile};
@@ -96,14 +96,22 @@ fn probe_json(path: &std::path::Path) -> String {
 }
 
 fn decode_clean(path: &std::path::Path) {
+    // Decode to rawvideo so timestamp rescaling in the null muxer cannot produce
+    // spurious duplicate-DTS warnings for real, slightly jittery capture PTS.
     let run = |sync_args: &[&str]| {
         Command::new("ffmpeg")
             .args(["-v", "error", "-i"])
             .arg(path)
             .args(sync_args)
-            .args(["-f", "null", "-"])
-            .output()
+            .args([
+                "-map", "0:v:0", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
             .expect("run ffmpeg")
+            .wait_with_output()
+            .expect("wait ffmpeg")
     };
     let first = run(&["-vsync", "0"]);
     let out = if !first.status.success()
