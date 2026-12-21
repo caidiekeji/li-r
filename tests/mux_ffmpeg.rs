@@ -4,7 +4,7 @@
 //! FFmpeg is only an external verification oracle in tests; the engine never calls it.
 
 use std::fs;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use rsre::audio::{encode_pcm_packet, AudioChunk, EncodedAudioPacket};
 use rsre::config::{AudioCodec, ContainerFormat, Mp4Mode, VideoCodec, VideoProfile};
@@ -96,40 +96,40 @@ fn probe_json(path: &std::path::Path) -> String {
 }
 
 fn decode_clean(path: &std::path::Path) {
-    // Decode to rawvideo so timestamp rescaling in the null muxer cannot produce
-    // spurious duplicate-DTS warnings for real, slightly jittery capture PTS.
-    let run = |sync_args: &[&str]| {
-        Command::new("ffmpeg")
-            .args(["-v", "error", "-i"])
-            .arg(path)
-            .args(sync_args)
-            .args([
-                "-map", "0:v:0", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-",
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("run ffmpeg")
-            .wait_with_output()
-            .expect("wait ffmpeg")
-    };
-    let first = run(&["-vsync", "0"]);
-    let out = if !first.status.success()
-        && String::from_utf8_lossy(&first.stderr).contains("Unrecognized option 'vsync'")
-    {
-        run(&["-fps_mode", "passthrough"])
-    } else {
-        first
-    };
+    // `ffprobe -show_frames` runs the decoder over every frame without muxing;
+    // output muxers rescale to a coarse 1/fps timebase and can emit spurious
+    // duplicate-DTS warnings when real capture timestamps jitter slightly.
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_frames",
+            "-show_entries",
+            "frame=width",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .output()
+        .expect("run ffprobe");
     assert!(
         out.status.success(),
-        "ffmpeg decode failed: {}",
+        "ffprobe decode failed on {}: {}",
+        path.display(),
         String::from_utf8_lossy(&out.stderr)
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         stderr.trim().is_empty(),
-        "ffmpeg reported problems: {stderr}"
+        "ffprobe reported decoding problems on {}: {stderr}",
+        path.display()
+    );
+    assert!(
+        !String::from_utf8_lossy(&out.stdout).trim().is_empty(),
+        "ffprobe decoded no frames from {}",
+        path.display()
     );
 }
 
