@@ -15,6 +15,7 @@
 - Windows 窗口源几何跟踪：每次取帧重新查询目标窗口矩形，窗口移动时跟随新位置；窗口最小化/关闭/移出主屏或尺寸变化时返回明确错误并提示停止重录，不再静默录制过期矩形。
 
 - 开源工程化：补充 `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、Issue/PR 模板、`.editorconfig` 与 Dependabot 配置；CI 新增严格 Clippy（Linux/Windows/macOS）、Rustdoc `-D warnings`、MSRV 1.80 检查与完整跨平台测试；修正 `Cargo.toml` 仓库元数据与多处过时文档/限制描述。
+- CI/发布工程化：新增 `.github/workflows/release.yml` 与零标准库依赖打包脚本 `scripts/package_release.py`（tag `v*` 触发三平台预发布包）；Windows/macOS 完整测试安装 FFmpeg oracle；测试对 FFmpeg 4.4/8/9 兼容，并使用 `ffprobe -show_frames` 做不经过输出封装器的完整解码检查，避免空封装器粗粒度时基对真实抖动 PTS 误报重复 DTS；`macos-15` 固定运行器。
 - clippy 全量清理：修复手写循环/冗余实现/FFI C ABI 指针契约标注等告警，`cargo clippy --all-targets --all-features -- -D warnings` 在 Linux 与 Windows 目标通过。
 
 ### Changed

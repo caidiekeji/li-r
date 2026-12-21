@@ -22,7 +22,7 @@ cargo test                         # X11 测试需要可用的 DISPLAY；无显�
 
 ### 跨平台构建与 GitHub Actions
 
-`.github/workflows/ci.yml` 在 `ubuntu-22.04`、`windows-latest`、`macos-latest` 上执行 release 构建、测试与产物上传；三平台均启用严格 Clippy，Linux 运行完整 `scripts/ci.sh`（含 fmt、Clippy、Rustdoc `-D warnings`、Xvfb、FFmpeg oracle 与特性裁剪矩阵），Windows 额外运行合成源录制、原生 GDI 主屏捕获、`rsre-gui.exe --smoke` 窗口构造冒烟与 `rsre-gui.exe --smoke-record` 隐藏 GUI 真实录制冒烟，并把 `rsre-gui.exe`、`rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h`、`start-recorder.bat`、`record-screen.bat`、`WINDOWS-README.txt` 打包为 `rsre-windows-x86_64` artifact，macOS 运行合成源录制冒烟；另有 MSRV 1.80 检查任务。标签 `v*` 触发 `.github/workflows/release.yml` 生成三平台预编译发布包。
+`.github/workflows/ci.yml` 在 `ubuntu-22.04`、`windows-latest`、`macos-15` 上执行 release 构建、测试与产物上传；三平台均启用严格 Clippy，Linux 运行完整 `scripts/ci.sh`（含 fmt、Clippy、Rustdoc `-D warnings`、Xvfb、FFmpeg oracle 与特性裁剪矩阵），Windows 额外运行合成源录制、原生 GDI 主屏捕获、`rsre-gui.exe --smoke` 窗口构造冒烟与 `rsre-gui.exe --smoke-record` 隐藏 GUI 真实录制冒烟，并把 `rsre-gui.exe`、`rsre.exe`、`rsre-bench.exe`、`rsre.dll/.lib`、`rsre.h`、`start-recorder.bat`、`record-screen.bat`、`WINDOWS-README.txt` 打包为 `rsre-windows-x86_64` artifact，macOS 运行合成源录制冒烟；另有 MSRV 1.80 检查任务。标签 `v*` 触发 `.github/workflows/release.yml` 生成三平台预编译发布包。
 
 当前平台边界（如实说明）：
 - **Linux**：原生 X11 显示器/窗口/区域采集可用；ALSA 麦克风与系统音频状态见下。

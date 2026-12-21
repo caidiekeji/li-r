@@ -10,7 +10,7 @@
 | Ubuntu 22.04 x86_64 | 合成后端 `SyntheticBackend` | ✅ | 单元、引擎 9 项、CLI、FFI、C、Python、soak、kill-9 全部基于此或混用 |
 | Linux Wayland | PipeWire Portal | ❌ | 未实现；`WAYLAND_DISPLAY` 下无采集路径 |
 | Windows x86_64 | GDI 原生主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（DXGI/WGC、多屏、硬件光标未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre-gui.exe --smoke` 与隐藏 `--smoke-record` GUI 录制冒烟（见 `.github/workflows/ci.yml` 的 `windows` 任务）；GUI 未在个人 Windows 机器人工验证 |
-| macOS 12+ Apple Silicon/Intel | 原生 ScreenCaptureKit 未实现；合成后端可用 | 🟡 | 代码按平台条件编译，GitHub Actions `macos-latest` 执行 release 构建、库测试与合成源录制；原生采集请求返回 `BACKEND_UNSUPPORTED` |
+| macOS 12+ Apple Silicon/Intel | 原生 ScreenCaptureKit 未实现；合成后端可用 | 🟡 | 代码按平台条件编译，GitHub Actions `macos-15` 执行 release 构建、严格 Clippy、完整测试与合成源录制；原生采集请求返回 `BACKEND_UNSUPPORTED` |
 | Linux ARM64 | X11 | 🟡 | 代码无 x86 专用指令/内联汇编，但未在 ARM64 构建或实机验证 |
 | 无 GPU 环境 | 纯 CPU 采集/编码 | ✅ | 本机无 `/dev/dri`，全部路径纯 CPU 运行（含 X11 软件路径） |
 
@@ -74,7 +74,7 @@
 | `cargo check --all-targets --no-default-features` | ✅ 可编译且无警告；`x11/h264/mp4/mkv/ffi` 均实际条件编译，单特性构建与单元测试通过（CI 矩阵）；关闭模块时工厂返回明确错误 |
 | 默认构建第三方依赖数 | 0 |
 | Release 产物大小（未 strip，含 debug=1） | `rsre` 8,406,224 B；`librsre.so` 7,989,960 B；`rsre-bench` 7,662,416 B |
-| 测试矩阵覆盖 | Linux x86_64 单平台；三平台 CI ❌ 未建立 |
+| 测试矩阵覆盖 | Linux x86_64、Windows x86_64（GDI/WASAPI 编译与 GUI/GDI 冒烟）、macOS arm64（合成源冒烟）已由 CI 覆盖；真实硬件与非 arm64 组合未覆盖 |
 
 ## 6. 播放器/探测工具兼容性（测试 oracle）
 

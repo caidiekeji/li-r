@@ -141,7 +141,7 @@
 | ID | 状态 | 证据 / 缺口 |
 |---|---|---|
 | PLT-001 Windows（P0） | 🟡 | GDI 主屏/区域/顶层窗口矩形捕获、原生 Win32 GUI（`rsre-gui.exe`）与 WASAPI 系统回环/默认麦克风已实现；GitHub Actions `windows-latest` 通过真实主屏录制、GUI 冒烟与隐藏 GUI 录制冒烟（见 `.github/workflows/ci.yml`），WASAPI 真实声卡未验证；DXGI/WGC、多屏、指定音频设备、NVENC/QSV/AMF 未实现 |
-| PLT-002 macOS（P0） | ❌ | 未实现 ScreenCaptureKit/VideoToolbox；GitHub Actions `macos-latest` 已通过交叉编译、库测试与合成源冒烟 |
+| PLT-002 macOS（P0） | ❌ | 未实现 ScreenCaptureKit/VideoToolbox；GitHub Actions `macos-15` 已通过编译、Clippy、完整测试与合成源冒烟 |
 | PLT-003 Linux X11（P0） | ✅ | Ubuntu 22.04 x86_64 实测；VAAPI 可选未实现（不强制） |
 | PLT-004 Linux Wayland（P0） | ❌ | PipeWire Portal 未实现 |
 | PLT-005 ARM64（P1；Apple Silicon P0） | ❌ | 未构建/未验证 ARM64；macOS 未实现 |
@@ -228,7 +228,7 @@
 | 所有非功能需求达标 | ❌ | 吞吐、码率、CPU/端到端延迟未达标/未测（90s 音画同步 P95 已达标，2h 未测） |
 | 8 小时长稳通过 | ❌ | 未执行（仅 90s） |
 | 100 次 kill -9 可播放率 >99% | ✅ 本场景 | 100/100（fragmented MP4 + 合成源）；非全容器/全平台 |
-| 三平台 CI 全绿 | ❌ | 有 Ubuntu GitHub Actions 工作流，但 Windows/macOS 未实现，非三平台 |
+| 三平台 CI 全绿 | ✅ | GitHub Actions CI 在 Ubuntu 22.04 / Windows / macOS 15 执行完整测试、严格 Clippy 与冒烟，MSRV 1.80 任务通过；真实硬件与全组合另见兼容性矩阵 |
 | 兼容性矩阵验证通过 | ❌ | 未覆盖 |
 | 公共 API、安全、许可证评审通过 | ❌ | 未做独立评审；许可证全文已补齐 |
 | 文档、示例、变更日志完整 | 🟡 | 文档/变更日志已写；GUI 示例未运行验证；rustdoc 未逐项评审 |
