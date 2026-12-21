@@ -166,6 +166,13 @@ int64_t rsre_engine_last_summary_json(rsre_engine *engine, char *buf, size_t cap
 int64_t rsre_engine_poll_event(rsre_engine *engine, char *buf, size_t cap);
 int32_t rsre_engine_export_diagnostics(rsre_engine *engine, const char *dir);
 
+/* One-shot screenshot: PNG/JPEG/BMP chosen by output_path extension. timeout_ms 0 -> 5000,
+ * jpeg_quality 0 -> 90. Returns RSRE_OK or RSRE_ERR_*. Summary JSON is then available from
+ * rsre_screenshot_last_summary_json (same -required buffer convention as other JSON getters). */
+int32_t rsre_screenshot(const rsre_config *cfg, const char *output_path, uint32_t timeout_ms,
+                        int32_t jpeg_quality);
+int64_t rsre_screenshot_last_summary_json(char *buf, size_t cap);
+
 int32_t rsre_last_error_code(void);
 const char *rsre_last_error_message(void);
 const char *rsre_error_name(int32_t code);

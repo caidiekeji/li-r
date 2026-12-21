@@ -146,6 +146,15 @@ _lib.rsre_last_error_message.argtypes = []
 _lib.rsre_last_error_message.restype = ctypes.c_char_p
 _lib.rsre_error_name.argtypes = [ctypes.c_int32]
 _lib.rsre_error_name.restype = ctypes.c_char_p
+_lib.rsre_screenshot.argtypes = [
+    ctypes.POINTER(RsreConfig),
+    ctypes.c_char_p,
+    ctypes.c_uint32,
+    ctypes.c_int32,
+]
+_lib.rsre_screenshot.restype = ctypes.c_int32
+_lib.rsre_screenshot_last_summary_json.argtypes = [ctypes.c_char_p, ctypes.c_size_t]
+_lib.rsre_screenshot_last_summary_json.restype = ctypes.c_int64
 
 
 def _raise_last_error(code: int | None = None):
@@ -307,6 +316,37 @@ def record_synthetic(
         summary["metrics"] = engine.metrics()
         summary["events"] = len(events)
         return summary
+
+
+def take_screenshot(
+    output: str,
+    config: RsreConfig | None = None,
+    timeout_ms: int = 5000,
+    jpeg_quality: int = 90,
+) -> dict:
+    """Capture one frame and save it as PNG/JPEG/BMP (inferred from `output` extension)."""
+    cfg = config if config is not None else default_config()
+    status = _lib.rsre_screenshot(
+        ctypes.byref(cfg), os.fsencode(output), timeout_ms, jpeg_quality
+    )
+    if status != 0:
+        _raise_last_error(status if status > 0 else None)
+    text = _read_string(
+        lambda buf, cap: _lib.rsre_screenshot_last_summary_json(
+            ctypes.cast(buf, ctypes.c_char_p) if buf is not None else None, cap
+        )
+    )
+    return json.loads(text)
+
+
+def screenshot_synthetic(output: str, width: int = 320, height: int = 180) -> dict:
+    """Convenience wrapper: capture a synthetic desktop frame."""
+    cfg = default_config()
+    cfg.capture_kind = CAPTURE_SYNTHETIC
+    cfg.width = width
+    cfg.height = height
+    cfg.cursor = CURSOR_HIDDEN
+    return take_screenshot(output, cfg)
 
 
 if __name__ == "__main__":

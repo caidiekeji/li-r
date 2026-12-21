@@ -16,6 +16,13 @@
 - 交付物（4.5）：核心 crate ✅；rustdoc（可生成）🟡 未逐项评审；用户指南 ✅；集成示例 🟡；测试套件 🟡；基准套件 ✅（数据未达标）；兼容性矩阵 🟡（文档有，覆盖不足）；性能报告 ✅；安全与许可证报告 🟡（LICENSE 全文已补；缺独立评审）。
 - 发布门禁（9.5）：**不通过**（8h 长稳、性能目标、兼容矩阵、独立评审未满足；三平台 CI 与 100 次 kill -9 本场景已满足）。
 
+## 附加能力：专业截屏子系统（非 PRD 原 100 条条款）
+
+| 能力 | 状态 | 证据 / 缺口 |
+|---|---|---|
+| 单帧截屏（主屏/区域/窗口/合成）与 PNG/JPEG/BMP 自研编码 | ✅ | `src/screenshot.rs`、`src/image/{mod,deflate,png,jpeg,bmp}.rs`；零第三方依赖；`rsre screenshot`、`rsre_screenshot` C ABI、Python `take_screenshot`、Windows GUI「截屏 PNG/JPEG/BMP」按钮；单元 9 + 集成 3 + FFI 1 项通过；PIL 解码校验 PNG/JPEG/BMP（BMP=PNG 逐像素一致，JPEG MAE 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG；Windows CI `--smoke-screenshot`。Windows GDI 区域要求偶数尺寸（后端 4:2:0 裁剪约束，已在截图入口显式拒绝奇数区域） |
+| 截图专业编辑与工作流（标注箭头/文字/马赛克/裁剪/贴图、滚动长截图、OCR、历史管理、分享、全局快捷键、托盘） | ❌ | 尚未实现；当前仅原始帧保存 |
+
 ## 7.1 捕获（CAP）
 
 | ID | 状态 | 证据 / 缺口 |

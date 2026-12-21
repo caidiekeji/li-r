@@ -17,6 +17,9 @@ Graphical recorder features
 - Audio: none, system sound (WASAPI loopback), microphone (WASAPI capture), or both.
 - Selecting audio switches the container to MKV (PCM S16LE audio tracks).
 - Start / Pause / Resume / Stop; live elapsed time, FPS, frame and byte counters.
+- "Screenshot" button captures the currently selected source (primary / region / window) via a save
+  dialog in PNG, JPEG or BMP format (self-developed encoders, no third-party image library);
+  available while idle and while recording.
 - Save dialog and "Open folder" button.
 
 Legacy batch recorder (CLI wrapper)
@@ -34,6 +37,9 @@ rsre.exe record --source region:0,0,640,360 --fps 20 --duration 5 --output regio
 rsre.exe record --source window:<id> --fps 20 --duration 5 --output window.mp4
 rsre.exe record --source primary --fps 20 --duration 10 --audio system --output system.mkv
 rsre.exe record --source primary --fps 20 --duration 10 --audio microphone --output mic.mkv
+rsre.exe screenshot --source primary --output shot.png
+rsre.exe screenshot --source region:0,0,640,360 --cursor hidden --jpeg-quality 90 --output region.jpg
+rsre.exe screenshot --source window:<id> --output window.bmp
 rsre-gui.exe --help
 rsre-gui.exe --version
 
@@ -44,6 +50,7 @@ What works now
 - Built-in H.264 Baseline encoder and MP4/MKV muxers with no third-party runtime DLLs.
 - WASAPI shared-mode system loopback and default microphone capture (PCM S16LE in MKV).
 - Synthetic source and synthetic PCM audio for testing.
+- Screenshot capture (PNG/JPEG/BMP) through CLI, C ABI (rsre_screenshot) and GUI.
 
 Known limitations
 -----------------
@@ -54,3 +61,6 @@ Known limitations
 - No hardware cursor is composited into captured frames.
 - The GUI does not provide an on-screen region selection overlay; enter region coordinates manually.
 - The binaries are not code-signed, so Windows SmartScreen may ask for confirmation.
+- Screenshots are unannotated raw captures: no editor (arrows/text/mosaic), scrolling capture,
+  OCR, history manager or cloud sharing yet. Windows capture requires even region dimensions
+  (GDI backend crops at most one edge pixel for 4:2:0-safe geometry; GUI validates this).

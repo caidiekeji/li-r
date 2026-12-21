@@ -31,6 +31,8 @@ mod gui {
     };
     use rsre::engine::{Engine, EngineState};
     use rsre::frame::Rect;
+    use rsre::screenshot::{save_screenshot, ScreenshotOptions};
+    use rsre::time::MediaDuration;
     use rsre::VERSION;
 
     type Hwnd = *mut c_void;
@@ -120,6 +122,7 @@ mod gui {
     const ID_METRICS: usize = 124;
     const ID_NOTE: usize = 125;
     const ID_SCREEN_INFO: usize = 126;
+    const ID_BTN_SCREENSHOT: usize = 127;
 
     #[repr(C)]
     struct WndClassExW {
@@ -546,6 +549,7 @@ mod gui {
         btn_start: Hwnd,
         btn_pause: Hwnd,
         btn_stop: Hwnd,
+        btn_screenshot: Hwnd,
         status_label: Hwnd,
         metrics_label: Hwnd,
         windows: Vec<WindowInfo>,
@@ -587,6 +591,7 @@ mod gui {
                 btn_start: ptr::null_mut(),
                 btn_pause: ptr::null_mut(),
                 btn_stop: ptr::null_mut(),
+                btn_screenshot: ptr::null_mut(),
                 status_label: ptr::null_mut(),
                 metrics_label: ptr::null_mut(),
                 windows: Vec::new(),
@@ -723,7 +728,7 @@ mod gui {
                 20,
                 388,
                 824,
-                108,
+                172,
                 0,
                 self.font,
             );
@@ -1030,8 +1035,20 @@ mod gui {
                 ID_BTN_STOP,
                 self.font,
             );
+            self.btn_screenshot = self.create_control(
+                "BUTTON",
+                "截屏 PNG/JPEG/BMP",
+                base | WS_TABSTOP | BS_PUSHBUTTON,
+                0,
+                392,
+                424,
+                140,
+                40,
+                ID_BTN_SCREENSHOT,
+                self.font,
+            );
             self.status_label = self.create_control(
-                "STATIC", "就绪", base, 0, 400, 420, 430, 24, ID_STATUS, self.font,
+                "STATIC", "就绪", base, 0, 400, 476, 430, 24, ID_STATUS, self.font,
             );
             self.metrics_label = self.create_control(
                 "STATIC",
@@ -1039,7 +1056,7 @@ mod gui {
                 base,
                 0,
                 400,
-                450,
+                504,
                 430,
                 24,
                 ID_METRICS,
@@ -1052,7 +1069,7 @@ mod gui {
                 base,
                 0,
                 20,
-                512,
+                576,
                 824,
                 22,
                 0,
@@ -1064,7 +1081,7 @@ mod gui {
                 base,
                 0,
                 20,
-                538,
+                602,
                 824,
                 22,
                 0,
@@ -1191,6 +1208,13 @@ mod gui {
                         Phase::Starting | Phase::Recording | Phase::Paused
                     )),
                 );
+                EnableWindow(
+                    self.btn_screenshot,
+                    b2i(matches!(
+                        self.phase,
+                        Phase::Idle | Phase::Recording | Phase::Paused
+                    )),
+                );
             }
         }
 
@@ -1276,9 +1300,9 @@ mod gui {
             }
         }
 
-        fn collect_config(&mut self) -> std::result::Result<(EngineConfig, Option<f64>), String> {
+        fn collect_source(&self) -> std::result::Result<CaptureSource, String> {
             let source_index = combo_sel(self.source_combo);
-            let capture = match source_index {
+            Ok(match source_index {
                 1 => {
                     let x: i32 = get_text(self.region_x)
                         .trim()
@@ -1319,7 +1343,107 @@ mod gui {
                     CaptureSource::Window { id: window.id }
                 }
                 _ => CaptureSource::PrimaryDisplay,
+            })
+        }
+
+        fn default_screenshot_path(&self) -> PathBuf {
+            let output = get_text(self.output_edit);
+            let mut path = if output.trim().is_empty() {
+                self.last_output.clone()
+            } else {
+                PathBuf::from(output.trim())
             };
+            path.set_file_name("screenshot.png");
+            path
+        }
+
+        fn choose_screenshot_path(&self) -> Option<PathBuf> {
+            let default_path = self.default_screenshot_path();
+            let mut file_buf = vec![0u16; 1024];
+            for (slot, ch) in file_buf
+                .iter_mut()
+                .zip(default_path.to_string_lossy().encode_utf16().take(1023))
+            {
+                *slot = ch;
+            }
+            let filter_text = "PNG 图片 (*.png)\0*.png\0JPEG 图片 (*.jpg;*.jpeg)\0*.jpg;*.jpeg\0BMP 图片 (*.bmp)\0*.bmp\0\0";
+            let filter: Vec<u16> = filter_text.encode_utf16().collect();
+            let title = wide("保存截图");
+            let def_ext = wide("png");
+            let mut ofn = OpenFileNameW {
+                l_struct_size: size_of::<OpenFileNameW>() as u32,
+                hwnd_owner: self.hwnd,
+                h_instance: ptr::null_mut(),
+                lpstr_filter: filter.as_ptr(),
+                lpstr_custom_filter: ptr::null_mut(),
+                n_max_cust_filter: 0,
+                n_filter_index: 1,
+                lpstr_file: file_buf.as_mut_ptr(),
+                n_max_file: file_buf.len() as u32,
+                lpstr_file_title: ptr::null_mut(),
+                n_max_file_title: 0,
+                lpstr_initial_dir: ptr::null(),
+                lpstr_title: title.as_ptr(),
+                flags: OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER,
+                n_file_offset: 0,
+                n_file_extension: 0,
+                lpstr_def_ext: def_ext.as_ptr(),
+                l_cust_data: 0,
+                lpfn_hook: ptr::null_mut(),
+                lp_template_name: ptr::null(),
+                pv_reserved: ptr::null_mut(),
+                dw_reserved: 0,
+                flags_ex: 0,
+            };
+            // SAFETY: OPENFILENAMEW and buffers remain valid for the duration of the call.
+            let ok = unsafe { GetSaveFileNameW(&mut ofn) };
+            if ok == 0 {
+                return None;
+            }
+            let len = file_buf
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(file_buf.len());
+            Some(PathBuf::from(String::from_utf16_lossy(&file_buf[..len])))
+        }
+
+        fn capture_screenshot_to(&mut self, path: &Path) -> std::result::Result<(), String> {
+            let capture = self.collect_source()?;
+            let cfg = EngineConfig {
+                capture,
+                ..EngineConfig::default()
+            };
+            let options = ScreenshotOptions {
+                timeout: MediaDuration::from_secs(5),
+                jpeg_quality: 92,
+            };
+            let summary = save_screenshot(&cfg, path, &options).map_err(|e| e.to_string())?;
+            set_text(self.status_label, "✓ 截图已保存");
+            set_text(
+                self.metrics_label,
+                &format!(
+                    "截图 {}×{} · {:.1} KB · {}",
+                    summary.width,
+                    summary.height,
+                    summary.bytes_written as f64 / 1024.0,
+                    summary.path.to_string_lossy()
+                ),
+            );
+            Ok(())
+        }
+
+        fn take_screenshot(&mut self) {
+            let Some(path) = self.choose_screenshot_path() else {
+                return;
+            };
+            if let Err(message) = self.capture_screenshot_to(&path) {
+                set_text(self.status_label, "✗ 截图失败");
+                self.show_error(&format!("截图失败：{message}"));
+            }
+        }
+
+        fn collect_config(&mut self) -> std::result::Result<(EngineConfig, Option<f64>), String> {
+            let capture = self.collect_source()?;
 
             let fps: u32 = get_text(self.fps_edit)
                 .trim()
@@ -1634,6 +1758,7 @@ mod gui {
                     _ => {}
                 },
                 (ID_BTN_STOP, BN_CLICKED) => self.stop_recording(),
+                (ID_BTN_SCREENSHOT, BN_CLICKED) => self.take_screenshot(),
                 (ID_BTN_BROWSE, BN_CLICKED) => self.browse_output(),
                 (ID_BTN_OPEN, BN_CLICKED) => self.open_output_folder(),
                 (ID_BTN_REFRESH, BN_CLICKED) => self.refresh_windows(),
@@ -1781,12 +1906,13 @@ mod gui {
         }
         if args.iter().any(|a| a == "--help") {
             println!(
-                "rsre-gui {VERSION}\n\nNative Windows desktop recorder for the RSRE / Li-rp engine.\nUsage: rsre-gui.exe [--smoke] [--smoke-record] [--version]\n  --smoke         construct the window and controls without showing it, then exit\n  --smoke-record  run a hidden 1-second GUI recording smoke test and exit\n  --version       print version"
+                "rsre-gui {VERSION}\n\nNative Windows desktop recorder for the RSRE / Li-rp engine.\nUsage: rsre-gui.exe [--smoke] [--smoke-record] [--smoke-screenshot] [--version]\n  --smoke             construct the window and controls without showing it, then exit\n  --smoke-record      run a hidden 1-second GUI recording smoke test and exit\n  --smoke-screenshot  run a hidden GUI screenshot smoke test and exit\n  --version           print version"
             );
             return 0;
         }
         let smoke = args.iter().any(|a| a == "--smoke");
         let smoke_record = args.iter().any(|a| a == "--smoke-record");
+        let smoke_screenshot = args.iter().any(|a| a == "--smoke-screenshot");
         // SAFETY: process-wide DPI awareness before any window/metric is created.
         unsafe {
             SetProcessDPIAware();
@@ -1837,7 +1963,11 @@ mod gui {
             | WS_SYSMENU
             | WS_MINIMIZEBOX
             | WS_CLIPCHILDREN
-            | if smoke || smoke_record { 0 } else { WS_VISIBLE };
+            | if smoke || smoke_record || smoke_screenshot {
+                0
+            } else {
+                WS_VISIBLE
+            };
         // SAFETY: strings and state pointer remain live during and after window creation.
         let hwnd = unsafe {
             CreateWindowExW(
@@ -1848,7 +1978,7 @@ mod gui {
                 80,
                 60,
                 (880.0 * scale).round() as i32,
-                (626.0 * scale).round() as i32,
+                (692.0 * scale).round() as i32,
                 ptr::null_mut(),
                 ptr::null_mut(),
                 hinstance,
@@ -1864,6 +1994,45 @@ mod gui {
                 unsafe { CoUninitialize() };
             }
             return 1;
+        }
+        if smoke_screenshot {
+            state.headless_smoke = true;
+            let out = std::env::temp_dir().join("rsre-gui-smoke.png");
+            let _ = std::fs::remove_file(&out);
+            combo_set(state.source_combo, 0);
+            let result = state.capture_screenshot_to(&out);
+            let mut msg: Msg = unsafe { std::mem::zeroed() };
+            // SAFETY: destroys the hidden test window and drains its quit message.
+            unsafe {
+                DestroyWindow(hwnd);
+                while PeekMessageW(&mut msg, ptr::null_mut(), 0, 0, 1) != 0 {
+                    TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+            APP_PTR.store(ptr::null_mut(), Ordering::Release);
+            state.cleanup();
+            drop(state);
+            if com_owned {
+                unsafe { CoUninitialize() };
+            }
+            let png_ok = std::fs::read(&out)
+                .map(|bytes| bytes.len() > 8 && bytes.starts_with(b"\x89PNG\r\n\x1a\n"))
+                .unwrap_or(false);
+            match result {
+                Ok(()) if png_ok => {
+                    println!("GUI_SCREENSHOT_SMOKE_OK {}", out.display());
+                    return 0;
+                }
+                Ok(()) => {
+                    eprintln!("GUI_SCREENSHOT_SMOKE_FAILED: output file missing or not PNG");
+                    return 1;
+                }
+                Err(message) => {
+                    eprintln!("GUI_SCREENSHOT_SMOKE_FAILED: {message}");
+                    return 1;
+                }
+            }
         }
         if smoke_record {
             state.headless_smoke = true;

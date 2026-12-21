@@ -38,8 +38,22 @@ if command -v cc >/dev/null 2>&1; then
   cc -std=c11 -Wall -Wextra -Werror -Iinclude examples/c/record.c -Ltarget/debug -lrsre \
      -Wl,-rpath,"$ROOT/target/debug" -o target/rsre_record_c
   target/rsre_record_c "$ROOT/target/ci_c.mp4" 0.4 >/dev/null
+  cc -std=c11 -Wall -Wextra -Werror -Iinclude examples/c/screenshot.c -Ltarget/debug -lrsre \
+     -Wl,-rpath,"$ROOT/target/debug" -o target/rsre_screenshot_c
+  target/rsre_screenshot_c "$ROOT/target/ci_c_shot.png" >/dev/null
+  test -s "$ROOT/target/ci_c_shot.png"
 fi
 if command -v python3 >/dev/null 2>&1; then
   python3 examples/python/rsre_ffi.py "$ROOT/target/ci_py.mkv" 0.4 >/dev/null
+  python3 - "$ROOT/target/ci_py_shot.jpg" <<'PYEOF'
+import sys
+sys.path.insert(0, "examples/python")
+import rsre_ffi
+summary = rsre_ffi.screenshot_synthetic(sys.argv[1])
+assert summary["format"] == "jpeg" and summary["width"] == 320, summary
+PYEOF
 fi
+"$ROOT/target/release/rsre" screenshot --source synthetic:160x90 --cursor hidden \
+  --timeout-ms 5000 --jpeg-quality 85 -o "$ROOT/target/ci_cli_shot.bmp" >/dev/null
+test -s "$ROOT/target/ci_cli_shot.bmp"
 echo "CI_OK"

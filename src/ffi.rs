@@ -30,6 +30,7 @@ use crate::config::{
 use crate::engine::{Engine, EngineState, RecordingSummary};
 use crate::error::ErrorCode;
 use crate::frame::Rect;
+use crate::screenshot::{save_screenshot, ScreenshotOptions};
 use crate::time::MediaDuration;
 
 const EVENT_QUEUE_CAPACITY: usize = 4096;
@@ -150,6 +151,10 @@ thread_local! {
         0,
         CString::new("no error").unwrap_or_default(),
     ));
+}
+
+thread_local! {
+    static LAST_SCREENSHOT_JSON: RefCell<CString> = RefCell::new(CString::default());
 }
 
 fn set_last_error(code: i32, message: &str) {
@@ -740,6 +745,109 @@ pub extern "C" fn rsre_engine_export_diagnostics(
                 e.code().number() as i32
             }
         }
+    }))
+    .unwrap_or(-1)
+}
+
+/// Capture and save one screenshot (PNG/JPEG/BMP selected by `output_path` extension).
+///
+/// `timeout_ms` 0 uses the 5000 ms default (allowed 1..=60000).
+/// `jpeg_quality` 0 uses the 90 default (allowed 1..=100).
+/// Returns 0 or a positive ErrorCode; on success `rsre_screenshot_last_summary_json` holds the result.
+#[no_mangle]
+pub extern "C" fn rsre_screenshot(
+    cfg: *const RsreConfig,
+    output_path: *const c_char,
+    timeout_ms: u32,
+    jpeg_quality: i32,
+) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if cfg.is_null() {
+            set_last_error(ErrorCode::InvalidConfig.number() as i32, "cfg is NULL");
+            return ErrorCode::InvalidConfig.number() as i32;
+        }
+        let Some(path) = path_from_ptr(output_path, "output_path").ok().flatten() else {
+            set_last_error(
+                ErrorCode::InvalidConfig.number() as i32,
+                "output_path must be a valid non-NULL UTF-8 path",
+            );
+            return ErrorCode::InvalidConfig.number() as i32;
+        };
+        if path.as_os_str().is_empty() {
+            set_last_error(
+                ErrorCode::InvalidConfig.number() as i32,
+                "output_path must not be empty",
+            );
+            return ErrorCode::InvalidConfig.number() as i32;
+        }
+        let mut engine_cfg = match config_from_c(unsafe { &*cfg }) {
+            Ok(cfg) => cfg,
+            Err(msg) => {
+                set_last_error(ErrorCode::InvalidConfig.number() as i32, &msg);
+                return ErrorCode::InvalidConfig.number() as i32;
+            }
+        };
+        engine_cfg.output = PathBuf::from("rsre-screenshot-mode");
+        let timeout = if timeout_ms == 0 {
+            MediaDuration::from_secs(5)
+        } else {
+            MediaDuration::from_millis(timeout_ms as u64)
+        };
+        if timeout.as_nanos() > 60_000_000_000 {
+            set_last_error(
+                ErrorCode::InvalidConfig.number() as i32,
+                "timeout_ms must be in 1..=60000",
+            );
+            return ErrorCode::InvalidConfig.number() as i32;
+        }
+        let quality = if jpeg_quality == 0 { 90 } else { jpeg_quality };
+        if !(1..=100).contains(&quality) {
+            set_last_error(
+                ErrorCode::InvalidConfig.number() as i32,
+                "jpeg_quality must be in 1..=100",
+            );
+            return ErrorCode::InvalidConfig.number() as i32;
+        }
+        let options = ScreenshotOptions {
+            timeout,
+            jpeg_quality: quality as u8,
+        };
+        match save_screenshot(&engine_cfg, &path, &options) {
+            Ok(summary) => {
+                let sanitized: String = summary
+                    .to_json()
+                    .chars()
+                    .map(|c| if c == '\0' { ' ' } else { c })
+                    .collect();
+                LAST_SCREENSHOT_JSON.with(|slot| {
+                    *slot.borrow_mut() = CString::new(sanitized).unwrap_or_default();
+                });
+                clear_last_error();
+                0
+            }
+            Err(e) => {
+                set_last_error(e.code().number() as i32, &e.to_string());
+                e.code().number() as i32
+            }
+        }
+    }))
+    .unwrap_or(-1)
+}
+
+/// Write the JSON summary of the last successful `rsre_screenshot` on this thread (`{}` before
+/// any screenshot). Uses the module string return convention.
+#[no_mangle]
+pub extern "C" fn rsre_screenshot_last_summary_json(buf: *mut c_char, cap: usize) -> i64 {
+    catch_unwind(AssertUnwindSafe(|| {
+        LAST_SCREENSHOT_JSON.with(|slot| {
+            let guard = slot.borrow();
+            let text = if guard.as_bytes().is_empty() {
+                "{}"
+            } else {
+                guard.to_str().unwrap_or("{}")
+            };
+            write_c_string(text, buf, cap)
+        })
     }))
     .unwrap_or(-1)
 }

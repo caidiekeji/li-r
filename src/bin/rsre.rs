@@ -10,6 +10,7 @@ use rsre::config::{
 };
 use rsre::engine::{Engine, EngineState};
 use rsre::frame::Rect;
+use rsre::screenshot::{save_screenshot, ScreenshotOptions};
 use rsre::telemetry::Event;
 use rsre::time::MediaDuration;
 
@@ -519,6 +520,78 @@ mod signals {
     }
 }
 
+fn screenshot(args: Vec<String>) -> i32 {
+    let mut reader = ArgReader::new(args);
+    let mut cfg = EngineConfig::default();
+    let mut output = PathBuf::from("screenshot.png");
+    let mut timeout = MediaDuration::from_secs(5);
+    let mut jpeg_quality: u8 = 90;
+    let mut source_set = false;
+    let mut cursor_set = false;
+    while let Some(arg) = reader.next() {
+        let mut need = |flag: &str| reader.value(flag);
+        let parsed: Result<(), String> = (|| {
+            match arg.as_str() {
+                "-h" | "--help" => {
+                    println!("{}", usage());
+                    std::process::exit(0);
+                }
+                "-o" | "--output" => output = PathBuf::from(need(&arg)?),
+                "--source" => {
+                    cfg.capture = parse_source(&need(&arg)?)?;
+                    source_set = true;
+                }
+                "--display" => cfg.x11_display = Some(need(&arg)?),
+                "--cursor" => {
+                    cfg.cursor = match need(&arg)?.as_str() {
+                        "visible" => CursorMode::Visible,
+                        "hidden" => CursorMode::Hidden,
+                        other => return Err(format!("invalid --cursor '{other}'")),
+                    };
+                    cursor_set = true;
+                }
+                "--timeout-ms" => {
+                    let v: u64 = need(&arg)?
+                        .parse()
+                        .map_err(|_| "invalid --timeout-ms".to_owned())?;
+                    timeout = MediaDuration::from_millis(v);
+                }
+                "--jpeg-quality" => {
+                    jpeg_quality = need(&arg)?
+                        .parse()
+                        .map_err(|_| "invalid --jpeg-quality".to_owned())?
+                }
+                other => return Err(format!("unknown screenshot option '{other}'")),
+            }
+            Ok(())
+        })();
+        if let Err(e) = parsed {
+            eprintln!("error: {e}\n\n{}", usage());
+            return 2;
+        }
+    }
+    if !source_set {
+        cfg.capture = CaptureSource::PrimaryDisplay;
+    }
+    if !cursor_set {
+        cfg.cursor = CursorMode::Visible;
+    }
+    let options = ScreenshotOptions {
+        timeout,
+        jpeg_quality,
+    };
+    match save_screenshot(&cfg, &output, &options) {
+        Ok(summary) => {
+            println!("{}", summary.to_json());
+            0
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            1
+        }
+    }
+}
+
 fn displays(args: Vec<String>) -> i32 {
     let mut reader = ArgReader::new(args);
     let mut display: Option<String> = None;
@@ -697,6 +770,7 @@ fn main() {
     let command = args.remove(0);
     let code = match command.as_str() {
         "record" => record(args),
+        "screenshot" => screenshot(args),
         "displays" => displays(args),
         "windows" => windows(args),
         "capabilities" => capabilities(),

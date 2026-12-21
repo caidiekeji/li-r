@@ -9,7 +9,7 @@
 | Ubuntu 22.04 x86_64（内核 6.6.95，Xvfb `:99.0` 1920×1080 + Openbox + Chromium 窗口） | X11 手写协议（RandR 1.5、GetImage、软件光标、tile 脏区） | ✅ 显示器/区域/窗口 | `tests/x11_capture.rs` 2 项通过；`rsre displays/windows` 真实枚举；CLI `--source primary` 录制 1920×1080，ffmpeg 解码零错误；`examples/multi_monitor` 录制 `display:0` 通过 |
 | Ubuntu 22.04 x86_64 | 合成后端 `SyntheticBackend` | ✅ | 单元、引擎 9 项、CLI、FFI、C、Python、soak、kill-9 全部基于此或混用 |
 | Linux Wayland | PipeWire Portal | ❌ | 未实现；`WAYLAND_DISPLAY` 下无采集路径 |
-| Windows x86_64 | GDI 原生主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（DXGI/WGC、多屏、硬件光标未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre-gui.exe --smoke` 与隐藏 `--smoke-record` GUI 录制冒烟（见 `.github/workflows/ci.yml` 的 `windows` 任务）；GUI 未在个人 Windows 机器人工验证 |
+| Windows x86_64 | GDI 原生主屏/区域/顶层窗口矩形采集 + 原生 Win32 GUI（DXGI/WGC、多屏、硬件光标未实现） | 🟡 | GitHub Actions `windows-latest` 执行 release 构建、库测试、合成源录制、真实 `record --source primary` GDI 捕获、`rsre.exe screenshot --source primary`、`rsre-gui.exe --smoke`、隐藏 `--smoke-record` GUI 录制与 `--smoke-screenshot` 截屏冒烟（见 `.github/workflows/ci.yml` 的 `windows` 任务）；GUI 未在个人 Windows 机器人工验证 |
 | macOS 12+ Apple Silicon/Intel | 原生 ScreenCaptureKit 未实现；合成后端可用 | 🟡 | 代码按平台条件编译，GitHub Actions `macos-15` 执行 release 构建、严格 Clippy、完整测试与合成源录制；原生采集请求返回 `BACKEND_UNSUPPORTED` |
 | Linux ARM64 | X11 | 🟡 | 代码无 x86 专用指令/内联汇编，但未在 ARM64 构建或实机验证 |
 | 无 GPU 环境 | 纯 CPU 采集/编码 | ✅ | 本机无 `/dev/dri`，全部路径纯 CPU 运行（含 X11 软件路径） |
@@ -49,6 +49,8 @@
 | HDR→SDR 转换（P010 输入） | — | 🟡 `p010_to_nv12`/tone-map 路径有单元测试（limited range/SDR），无真实 HDR 素材 | ❌ |
 | 设备丢失/权限撤销故障注入 | — | ✅ `DeviceLostAt`/`PermissionRevokedAt` | ❌ |
 | 热插拔自动恢复/动态重建编码器 | ❌ | ❌ | ❌ |
+| 单帧截屏（PNG/JPEG/BMP 自研编码） | ✅ `rsre screenshot`（X11 真实主屏 1920×1080 PNG + 合成源三格式）；CLI/C/Python 均已冒烟 | ✅ 三格式与 PIL 解码校验（BMP 与 PNG 逐像素一致） | 🟡 Windows：GDI + GUI 按钮 + CI `--smoke-screenshot` 冒烟；macOS：合成源截屏可运行，原生 ScreenCaptureKit 未实现 |
+| 截图编辑（标注/文字/马赛克/裁剪）与滚动长截图/OCR/历史管理 | ❌ | ❌ | ❌ |
 
 ## 4. 音频后端
 
@@ -72,7 +74,7 @@
 | `x86_64-unknown-linux-gnu` | ✅ 实测 |
 | ARM64 | ❌ 未构建/未验证 |
 | `cargo check --all-targets --no-default-features` | ✅ 可编译且无警告；`x11/h264/mp4/mkv/ffi` 均实际条件编译，单特性构建与单元测试通过（CI 矩阵）；关闭模块时工厂返回明确错误 |
-| 默认构建第三方依赖数 | 0 |
+| 默认构建第三方依赖数 | 0（图片编码器同样零第三方依赖，不链接 libpng/libjpeg） |
 | Release 产物大小（未 strip，含 debug=1） | `rsre` 8,406,224 B；`librsre.so` 7,989,960 B；`rsre-bench` 7,662,416 B |
 | 测试矩阵覆盖 | Linux x86_64、Windows x86_64（GDI/WASAPI 编译与 GUI/GDI 冒烟）、macOS arm64（合成源冒烟）已由 CI 覆盖；真实硬件与非 arm64 组合未覆盖 |
 
@@ -81,4 +83,5 @@
 | 工具 | 版本 | 结果 |
 |---|---|---|
 | FFmpeg / ffprobe | 4.4.2-0ubuntu0.22.04.1 | 生成的 fragmented MP4、faststart MP4、MKV（视频 / 视频+2 PCM 轨）、kill -9 残留文件全部零 stderr 解码通过；ffprobe 识别 h264/pcm_s16le、宽高、帧数、标题 |
+| Pillow (PIL) | 10.4.0（仅测试 oracle，不在引擎依赖内） | 自研编码器输出的 PNG/JPEG/BMP 全部成功解码；BMP 与 PNG 逐像素一致（MAE 0），JPEG quality=90 在合成 320×180 渐变图上平均绝对误差 0.86/255、最大 16 |
 | VLC / mpv / QuickTime / Windows Media Player | — | ❌ 未人工验证（PRD MUX-002 “主流播放器可播放”仅由 FFmpeg 解码佐证，不足以宣称全部播放器通过） |

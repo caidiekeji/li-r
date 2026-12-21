@@ -47,6 +47,9 @@ jobs:
           $guiRec = & .\target\release\rsre-gui.exe --smoke-record
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-record failed" }
           if (($guiRec -join "`n") -notmatch "GUI_RECORD_SMOKE_OK") { throw "rsre-gui record smoke marker missing: $guiRec" }
+          $guiShot = & .\target\release\rsre-gui.exe --smoke-screenshot
+          if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-screenshot failed" }
+          if (($guiShot -join "`n") -notmatch "GUI_SCREENSHOT_SMOKE_OK") { throw "rsre-gui screenshot smoke marker missing: $guiShot" }
       - name: Package release archive
         run: ${{ matrix.python }} scripts/package_release.py --os ${{ matrix.package_os }}
       - name: Upload release archive

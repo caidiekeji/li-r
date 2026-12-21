@@ -19,10 +19,13 @@ ffprobe -v error -show_entries stream=codec_name,width,height:format=duration,si
 | 命令 | 作用 |
 |---|---|
 | `rsre record [OPTIONS]` | 录制到文件 |
+| `rsre screenshot [OPTIONS]` | 截取单帧并保存为 PNG / JPEG / BMP（格式按扩展名推断） |
 | `rsre displays [--display :99]` | 列出 X11 显示器（id/名称/x/y/宽高/主屏/缩放/旋转） |
 | `rsre windows [--display :99]` | 列出带 `_NET_CLIENT_LIST` 的窗口（id/位置/尺寸/是否映射/标题） |
 | `rsre capabilities` | 输出 JSON：版本、编码器能力（codec/profile/hardware/implementation/最大尺寸/输入格式）、已实现与未实现列表 |
 | `rsre diagnose <DIR>` | 用默认配置导出诊断包（配置/日志/指标/系统信息） |
+
+`screenshot` 选项：`-o/--output PATH`（默认 `screenshot.png`，支持 `.png` / `.jpg` / `.jpeg` / `.bmp`）、`--source SPEC`（与 `record` 相同，默认 `primary`）、`--display NAME`、`--cursor visible|hidden`、`--timeout-ms N`（1..=60000，默认 5000）、`--jpeg-quality N`（1..=100，默认 90）。成功时 stdout 输出 JSON 摘要 `{"path":...,"width":...,"height":...,"format":"png|jpeg|bmp","bytes_written":...,"pts_ms":...}`。
 
 `record` 主要选项（完整列表见 `--help`）：
 
@@ -90,8 +93,9 @@ fn main() -> rsre::Result<()> {
 
 - C：`#include "include/rsre.h"`；编译链接示例：
   `cc -std=c11 -Iinclude examples/c/record.c -Ltarget/debug -lrsre -Wl,-rpath,"$PWD/target/debug" -o rsre_record_c`
+  截屏示例：`examples/c/screenshot.c`（调用 `rsre_screenshot(&cfg, output, timeout_ms, jpeg_quality)`，成功后用 `rsre_screenshot_last_summary_json` 读取摘要）。
   调用顺序：`rsre_config_init` → 填字段 → `rsre_engine_create` → `rsre_engine_start` → 轮询 `rsre_engine_poll_event` / `rsre_engine_metrics_json` → `rsre_engine_stop(&summary)` → `rsre_engine_destroy`。字符串函数缓冲区不足返回 `-required`，按该长度重试。
-- Python：`examples/python/rsre_ffi.py` 是完整 ctypes 绑定（也可 `from rsre_ffi import Engine, default_config, record_synthetic`）；`RSRE_LIB` 可覆盖动态库路径，否则依次查 `target/{release,debug}/librsre.{so,dylib}` / `rsre.dll`。
+- Python：`examples/python/rsre_ffi.py` 是完整 ctypes 绑定（也可 `from rsre_ffi import Engine, default_config, record_synthetic, take_screenshot, screenshot_synthetic`）；`RSRE_LIB` 可覆盖动态库路径，否则依次查 `target/{release,debug}/librsre.{so,dylib}` / `rsre.dll`。
 - FFI 状态码：`0` 成功；正数=ErrorCode；`-1` 参数/panic 级错误。`rsre_engine` 句柄内部加锁，可从多线程调用；事件队列上限 4096；`destroy` 后句柄不可再用。
 
 ## 5. 平台差异（当前构建）
@@ -101,7 +105,7 @@ fn main() -> rsre::Result<()> {
 | Linux X11 | 已实现并实测（x86_64；Ubuntu 22.04）；需要 `DISPLAY` 与可访问的 X 显示（本地 socket 或 Xauthority） |
 | Linux Wayland | **未实现**：`WAYLAND_DISPLAY` 下没有 PipeWire Portal 采集；仅可显式用 `--source synthetic` 或 XWayland 的 X11 `DISPLAY` |
 | Linux 系统音频 | **未实现**（PulseAudio/PipeWire monitor 回环）；`--audio system` 返回 `AUDIO_UNAVAILABLE`；麦克风走 ALSA，需 libasound 与捕获设备 |
-| Windows | **未实现**（无 DXGI/WGC 捕获、无硬件编码） |
+| Windows | GDI 主屏/区域/顶层窗口矩形采集、原生 Win32 GUI 录屏/截屏、WASAPI 默认端点音频已实现；**未实现** DXGI/WGC、多显示器、硬件光标、硬件编码 |
 | macOS | **未实现**（无 ScreenCaptureKit/VideoToolbox） |
 
 特性裁剪：`x11` 同时受 `target_os = "linux"` 与 `feature = "x11"` 门控，非 Linux 目标不会编译 X11 模块并返回 `BACKEND_UNSUPPORTED`；`h264`/`mp4`/`mkv`/`ffi` 也可独立关闭。其他平台：ALSA 通过运行时 `dlopen("libasound.so.2")` 加载，代码未在 Windows/macOS 编译验证。

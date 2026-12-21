@@ -62,6 +62,12 @@ jobs:
           .\target\release\rsre.exe record --source primary --fps 10 --duration 1 --output smoke_screen.mp4
           if (-not (Test-Path smoke_screen.mp4)) { throw "smoke_screen.mp4 was not created" }
           if ((Get-Item smoke_screen.mp4).Length -le 0) { throw "smoke_screen.mp4 is empty" }
+          .\target\release\rsre.exe screenshot --source primary --output smoke_shot.png
+          if (-not (Test-Path smoke_shot.png)) { throw "smoke_shot.png was not created" }
+          if ((Get-Item smoke_shot.png).Length -le 0) { throw "smoke_shot.png is empty" }
+          .\target\release\rsre.exe screenshot --source synthetic:320x180 --cursor hidden --output smoke_shot.jpg
+          if (-not (Test-Path smoke_shot.jpg)) { throw "smoke_shot.jpg was not created" }
+          if ((Get-Item smoke_shot.jpg).Length -le 0) { throw "smoke_shot.jpg is empty" }
           $guiVersion = & .\target\release\rsre-gui.exe --version
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --version failed" }
           $guiSmoke = & .\target\release\rsre-gui.exe --smoke
@@ -70,6 +76,9 @@ jobs:
           $guiRec = & .\target\release\rsre-gui.exe --smoke-record
           if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-record failed" }
           if (($guiRec -join "`n") -notmatch "GUI_RECORD_SMOKE_OK") { throw "rsre-gui record smoke marker missing: $guiRec" }
+          $guiShot = & .\target\release\rsre-gui.exe --smoke-screenshot
+          if ($LASTEXITCODE -ne 0) { throw "rsre-gui --smoke-screenshot failed" }
+          if (($guiShot -join "`n") -notmatch "GUI_SCREENSHOT_SMOKE_OK") { throw "rsre-gui screenshot smoke marker missing: $guiShot" }
       - name: Package Windows portable app
         shell: pwsh
         run: |
@@ -110,6 +119,10 @@ jobs:
           ./target/release/rsre capabilities
           ./target/release/rsre record --source synthetic:320x180 --fps 10 --duration 1 --output smoke.mp4
           test -s smoke.mp4
+          ./target/release/rsre screenshot --source synthetic:320x180 --cursor hidden --output smoke.png
+          test -s smoke.png
+          ./target/release/rsre screenshot --source synthetic:320x180 --cursor hidden --output smoke.jpg
+          test -s smoke.jpg
       - name: Upload macOS binaries
         uses: actions/upload-artifact@v7
         with:

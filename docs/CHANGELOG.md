@@ -2,10 +2,13 @@
 
 本文件记录 rsre 的公共 API 与可观察行为变化。格式参考 Keep a Changelog，版本遵循 SemVer（当前为 0.y，破坏性变更前会在此说明）。
 
-## [未发布] - 2026-12-20
+## [0.2.0] - 2026-12-21
 
 ### Added
 
+- 完全自研截屏子系统（零第三方依赖）：`src/screenshot.rs` 单帧截屏入口；`src/image/{mod,deflate,png,jpeg,bmp}.rs` 自研 LZ77+固定 Huffman DEFLATE/zlib、Adler-32/CRC-32、PNG（5 种扫描行滤波器）、Baseline JPEG（YCbCr 4:4:4、标准量化/Huffman 表、quality 1..=100）与 24-bit BMP 编码器；支持 BGRA8 正/负 stride、旋转与 tone-map 归一化路径，尺寸/缓冲区/质量参数完整校验。
+- 截屏入口接入：CLI `rsre screenshot`（`--source/--display/--cursor/--timeout-ms/--jpeg-quality/-o`）；C ABI `rsre_screenshot` + `rsre_screenshot_last_summary_json`（`include/rsre.h`）；Python `take_screenshot` / `screenshot_synthetic`；`examples/c/screenshot.c`；Windows 原生 GUI「截屏 PNG/JPEG/BMP」按钮（按当前来源截屏，保存对话框，录制中可用）与 `--smoke-screenshot` 冒烟模式。
+- 截屏验证：单元 9 + `tests/screenshot.rs` 3 + `tests/ffi.rs` 1 项；PIL 10.4 解码校验（BMP 与 PNG 逐像素一致，JPEG quality=90 平均绝对误差 0.86/255）；Linux X11 `:99` 真实 1920×1080 PNG；GitHub Actions Linux/Windows/macOS 冒烟与发布工作流同步覆盖。
 - 原生 Win32 GUI 录屏器 `rsre-gui.exe`（`src/bin/rsre_gui.rs`，零第三方 crate）：主显示器/区域/指定窗口来源、FPS 1..=120、可选自动停止时长、MP4/MKV、音频模式选择、保存对话框与打开目录、开始/暂停/恢复/停止、实时时长/FPS/帧数/丢帧/字节指标；提供 `--smoke` 与隐藏窗口 `--smoke-record` 冒烟模式，Windows CI 已通过 GUI 真实 GDI 录制 1 秒 MP4。
 - Windows WASAPI 音频采集（`src/audio/wasapi.rs`，纯 COM FFI）：共享模式默认输出端点回环（`system`）与默认输入端点（`microphone`），支持 PCM 16/24/32-bit 与 IEEE float32 混音格式解码为 S16LE，接入 `AudioMode::System/Microphone/SystemAndMicrophone`（PCM S16LE 写入 MKV）；仅默认端点，真实声卡采集未在 CI 验证。
 - Windows 便携包新增 `start-recorder.bat` 与 `rsre-gui.exe`；README/兼容矩阵描述 GUI 与 WASAPI 能力边界。

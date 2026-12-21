@@ -143,3 +143,49 @@ fn ffi_rejects_struct_size_mismatch_and_unsupported_container() {
     );
     rsre_engine_destroy(engine);
 }
+
+#[test]
+fn ffi_screenshot_writes_png_and_reports_errors() {
+    let dir = std::env::temp_dir().join(format!("rsre_ffi_shot_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut cfg = unsafe {
+        let mut c: RsreConfig = std::mem::zeroed();
+        assert_eq!(rsre_config_init(&mut c), 0);
+        c
+    };
+    cfg.capture_kind = 1; // synthetic
+    cfg.width = 96;
+    cfg.height = 64;
+    cfg.cursor = 1; // hidden
+
+    // Null arguments and bad options fail cleanly.
+    assert_eq!(rsre_screenshot(ptr::null(), ptr::null(), 0, 0), 1000);
+    let out = dir.join("shot.png");
+    let out_c = CString::new(out.to_string_lossy().as_bytes()).unwrap();
+    assert_eq!(rsre_screenshot(&cfg, ptr::null(), 0, 0), 1000);
+    assert_eq!(rsre_screenshot(&cfg, out_c.as_ptr(), 0, 101), 1000);
+    assert_eq!(rsre_screenshot(&cfg, out_c.as_ptr(), 60_001, 0), 1000);
+
+    assert_eq!(rsre_screenshot(&cfg, out_c.as_ptr(), 5000, 0), 0);
+    let png = std::fs::read(&out).unwrap();
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    let mut summary = vec![0 as c_char; 512];
+    let n = rsre_screenshot_last_summary_json(summary.as_mut_ptr(), summary.len());
+    assert!(n > 0);
+    let text = read_buf(&summary);
+    assert!(text.contains("\"format\":\"png\""), "{text}");
+    assert!(text.contains("\"width\":96"), "{text}");
+
+    let jpg = dir.join("shot.jpg");
+    let jpg_c = CString::new(jpg.to_string_lossy().as_bytes()).unwrap();
+    assert_eq!(rsre_screenshot(&cfg, jpg_c.as_ptr(), 5000, 75), 0);
+    let bytes = std::fs::read(&jpg).unwrap();
+    assert_eq!(&bytes[..2], &[0xFF, 0xD8]);
+    assert_eq!(&bytes[bytes.len() - 2..], &[0xFF, 0xD9]);
+
+    let bad = dir.join("shot.gif");
+    let bad_c = CString::new(bad.to_string_lossy().as_bytes()).unwrap();
+    assert_eq!(rsre_screenshot(&cfg, bad_c.as_ptr(), 5000, 0), 1000);
+    assert_eq!(rsre_last_error_code(), 1000);
+}
