@@ -256,7 +256,6 @@ fn audio_unavailable_and_validator_fail_fast() {
     {
         // An unknown explicit endpoint must fail fast at start() instead of silently
         // falling back to the default device.
-        use rsre::audio::AudioCapture as _;
         let mut bad_cfg = system_cfg.clone();
         bad_cfg.system_device = Some("rsre-test-unsupported-device".to_owned());
         let mut source = create_audio_source(&bad_cfg, "system").unwrap();
